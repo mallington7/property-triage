@@ -1,0 +1,299 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Property Triage - one EC2 instance running the Docker app, S3 for uploads / knowledge documents /
+  releases / database backups, CloudWatch Logs, Secrets Manager login password, least-privilege IAM.
+  Delete the stack to remove everything (empty the bucket first - see infra/cleanup.py).
+
+Parameters:
+  AllowedCidr:
+    Type: String
+    Description: Only this IP range can reach the app (your IP with /32, e.g. 203.0.113.10/32).
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+  DeployUserName:
+    Type: String
+    Description: Existing IAM user that runs infra/deploy.py (gets upload/deploy/log-read rights for this stack only).
+  InstanceType:
+    Type: String
+    Default: t4g.micro
+    AllowedValues: [t4g.micro, t4g.small]
+    Description: Graviton (ARM) instance. t4g.micro (1 GB RAM + 1 GB swap) is the cheapest that works.
+  BedrockModelId:
+    Type: String
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Resources:
+  # ------------------------------------------------------------------ storage
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-backups
+            Status: Enabled
+            Prefix: backups/
+            ExpirationInDays: 30
+      Tags: [{Key: project, Value: property-triage}]
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: {Bool: {aws:SecureTransport: "false"}}
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: !Sub /property-triage/${AWS::StackName}
+      RetentionInDays: 14
+
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Login password for the Property Triage web app (user name "triage").
+      GenerateSecretString:
+        PasswordLength: 20
+        ExcludePunctuation: true
+      Tags: [{Key: project, Value: property-triage}]
+
+  # ------------------------------------------------------------------ access
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Property Triage EC2 instance - Bedrock, its own bucket, its log group, its secret.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore   # Session Manager + Run Command: no SSH port needed
+      Policies:
+        - PolicyName: property-triage-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeClaudeAndTitan
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - arn:aws:bedrock:*::foundation-model/anthropic.claude-*
+                  - arn:aws:bedrock:*::foundation-model/amazon.titan-embed-text-v2:0
+                  - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+              - Sid: OwnBucketObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Bucket.Arn}/*"
+              - Sid: OwnBucketList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+              - Sid: WriteLogs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub "${LogGroup.Arn}"
+              - Sid: ReadLoginSecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppSecret
+      Tags: [{Key: project, Value: property-triage}]
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  DeployPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub ${AWS::StackName}-deploy
+      Users: [!Ref DeployUserName]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReadStack
+            Effect: Allow
+            Action: cloudformation:DescribeStacks
+            Resource: !Ref AWS::StackId
+          - Sid: UploadReleasesAndKnowledge
+            Effect: Allow
+            Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+            Resource: !Sub "${Bucket.Arn}/*"
+          - Sid: ListBucket
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt Bucket.Arn
+          - Sid: RunDeployOnInstance
+            Effect: Allow
+            Action: ssm:SendCommand
+            Resource:
+              - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+              - !Sub arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript
+          - Sid: ReadCommandResults
+            Effect: Allow
+            Action: [ssm:GetCommandInvocation, ssm:DescribeInstanceInformation]
+            Resource: "*"
+          - Sid: ReadLogs
+            Effect: Allow
+            Action: [logs:FilterLogEvents, logs:GetLogEvents, logs:DescribeLogStreams]
+            Resource: !Sub "${LogGroup.Arn}"
+          - Sid: ShowLoginPassword
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !Ref AppSecret
+
+  # ------------------------------------------------------------------ network + compute
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Property Triage - HTTP from one IP range only; no SSH (use Session Manager)
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref AllowedCidr
+          Description: App
+      Tags: [{Key: project, Value: property-triage}]
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required            # IMDSv2 only
+          HttpPutResponseHopLimit: 2      # lets the Docker container reach the instance role
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt SecurityGroup.GroupId]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - {Key: Name, Value: !Sub "${AWS::StackName}"}
+        - {Key: project, Value: property-triage}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now docker
+
+          # 1 GB swap: t4g.micro has 1 GB RAM; the image build needs headroom.
+          if [ ! -f /swapfile ]; then
+            fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          fi
+
+          mkdir -p /opt/triage
+          cat > /opt/triage/env <<EOF
+          BUCKET=${Bucket}
+          REGION=${AWS::Region}
+          LOG_GROUP=${LogGroup}
+          SECRET_ARN=${AppSecret}
+          MODEL_ID=${BedrockModelId}
+          EOF
+
+          # deploy.sh: fetch the release from S3, build, (re)start. Run by infra/deploy.py via SSM.
+          cat > /opt/triage/deploy.sh <<'EOF'
+          #!/bin/bash
+          set -euo pipefail
+          source /opt/triage/env
+          aws s3 cp "s3://$BUCKET/releases/app.zip" /opt/triage/app.zip --region "$REGION" --only-show-errors
+          rm -rf /opt/triage/app && mkdir -p /opt/triage/app
+          python3 -c "import zipfile; zipfile.ZipFile('/opt/triage/app.zip').extractall('/opt/triage/app')"
+          docker build -q -t property-triage:latest /opt/triage/app
+          docker rm -f triage >/dev/null 2>&1 || true
+          docker run -d --name triage --restart unless-stopped -p 80:8000 -v triage-data:/data \
+            --log-driver awslogs --log-opt awslogs-region="$REGION" --log-opt awslogs-group="$LOG_GROUP" \
+            --log-opt awslogs-stream=app \
+            -e AWS_REGION="$REGION" -e S3_BUCKET="$BUCKET" -e S3_PREFIX=uploads -e KB_S3_PREFIX=knowledge/docs \
+            -e APP_PASSWORD_SECRET_ARN="$SECRET_ARN" -e BEDROCK_MODEL_ID="$MODEL_ID" \
+            property-triage:latest
+          docker image prune -f >/dev/null
+          echo "deployed $(date -Is)"
+          EOF
+
+          # backup.sh: consistent SQLite copy to S3 (daily timer; S3 lifecycle keeps 30 days).
+          cat > /opt/triage/backup.sh <<'EOF'
+          #!/bin/bash
+          set -euo pipefail
+          source /opt/triage/env
+          docker exec triage python -c "import sqlite3; s=sqlite3.connect('/data/triage.db'); d=sqlite3.connect('/data/backup.db'); s.backup(d); d.close()"
+          docker cp triage:/data/backup.db /opt/triage/backup.db
+          aws s3 cp /opt/triage/backup.db "s3://$BUCKET/backups/triage-$(date +%F).db" --region "$REGION" --only-show-errors
+          EOF
+          chmod +x /opt/triage/deploy.sh /opt/triage/backup.sh
+
+          cat > /etc/systemd/system/triage-backup.service <<'EOF'
+          [Unit]
+          Description=Back up the Property Triage database to S3
+          [Service]
+          Type=oneshot
+          ExecStart=/opt/triage/backup.sh
+          EOF
+          cat > /etc/systemd/system/triage-backup.timer <<'EOF'
+          [Unit]
+          Description=Daily Property Triage database backup
+          [Timer]
+          OnCalendar=daily
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable --now triage-backup.timer
+
+          # First boot: deploy as soon as a release has been uploaded (wait up to 60 minutes).
+          for i in $(seq 1 120); do
+            if aws s3 ls "s3://${Bucket}/releases/app.zip" --region ${AWS::Region} >/dev/null 2>&1; then
+              flock /opt/triage/deploy.lock /opt/triage/deploy.sh
+              break
+            fi
+            sleep 30
+          done
+
+Outputs:
+  AppUrl:
+    Description: Open this (login user "triage", password from the secret below)
+    Value: !Sub http://${Instance.PublicDnsName}
+  BucketName:
+    Value: !Ref Bucket
+  InstanceId:
+    Value: !Ref Instance
+  LogGroupName:
+    Value: !Ref LogGroup
+  SecretArn:
+    Description: Login password (Secrets Manager > this secret > Retrieve secret value)
+    Value: !Ref AppSecret

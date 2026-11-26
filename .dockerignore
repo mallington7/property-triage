@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+chat.db
+chat.db-journal
+test_bedrock.py
+.git/
+.gitignore
+.env
+.aws/
+Dockerfile
+docker-compose.yml
+DEPLOY.md
+data/
+*.db
+*.db-wal
+*.db-shm

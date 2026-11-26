@@ -1,0 +1,1 @@
+Round 1: v2, v3, v4 on Haiku 4.5, one case at a time, before the output repair (answers swallowed into a string) and before the request included today's date. Used for the prompt comparison in EVALUATION.md.

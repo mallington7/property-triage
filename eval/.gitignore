@@ -1,0 +1,3 @@
+results/*.db
+results/*.db-*
+results/uploads/

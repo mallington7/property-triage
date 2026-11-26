@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<section class="card wide">
+  <div class="card-head">
+    <h1>Review queue</h1>
+    <div id="filters" class="filters" role="tablist">
+      <button type="button" class="filter active" data-status="">All <span class="count"></span></button>
+      <button type="button" class="filter" data-status="needs_review">Needs review <span class="count"></span></button>
+      <button type="button" class="filter" data-status="ready">Ready <span class="count"></span></button>
+      <button type="button" class="filter" data-status="failed">Failed <span class="count"></span></button>
+      <button type="button" class="filter" data-status="processing">Processing <span class="count"></span></button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="queue">
+      <thead><tr><th>Submitted</th><th>Address</th><th>Photos</th><th>Condition</th><th>Confidence</th><th>AI status</th><th>Decision</th></tr></thead>
+      <tbody id="queue-body"><tr><td colspan="7" class="muted center">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

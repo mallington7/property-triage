@@ -1,0 +1,17 @@
+{
+  "_note": "Illustrative UK repair cost ranges (GBP, inc. VAT) for triage only - not quotes. Sources to cite in the write-up: trade cost guides (e.g. Checkatrade, MyBuilder) checked Nov 2026. Update before relying on them.",
+  "currency": "GBP",
+  "costs": {
+    "damp_mould":    {"low": [150, 600],    "medium": [600, 2500],   "high": [2500, 8000],  "basis": "low: mould treatment + ventilation; medium: extractor fans / localised damp proofing; high: damp-proof course, replastering"},
+    "structural":    {"low": [200, 800],    "medium": [800, 5000],   "high": [5000, 30000], "basis": "low: hairline crack filling; medium: crack stitching / lintel; high: underpinning or major structural repair (survey needed)"},
+    "roof":          {"low": [150, 500],    "medium": [500, 3000],   "high": [3000, 15000], "basis": "low: few slipped tiles; medium: flashing / partial re-roof; high: full re-roof"},
+    "windows_doors": {"low": [100, 400],    "medium": [400, 2000],   "high": [2000, 8000],  "basis": "low: seals / ironmongery; medium: replace 1-3 units; high: whole-house replacement"},
+    "electrics":     {"low": [150, 400],    "medium": [400, 2000],   "high": [3000, 8000],  "basis": "low: EICR + minor fixes; medium: consumer unit replacement; high: full rewire"},
+    "plumbing":      {"low": [100, 400],    "medium": [400, 2000],   "high": [2000, 6000],  "basis": "low: leaking tap/trap; medium: pipework repair; high: replace supply / waste runs"},
+    "heating":       {"low": [100, 300],    "medium": [300, 1500],   "high": [2000, 5000],  "basis": "low: service; medium: boiler repair / radiators; high: new boiler and system"},
+    "fire_safety":   {"low": [50, 200],     "medium": [200, 1000],   "high": [1000, 5000],  "basis": "low: smoke/CO alarms; medium: fire doors; high: escape routes / compartmentation"},
+    "pests":         {"low": [100, 300],    "medium": [300, 800],    "high": [800, 3000],   "basis": "low: single treatment; medium: proofing; high: timber treatment / major infestation"},
+    "decoration":    {"low": [100, 500],    "medium": [500, 2000],   "high": [2000, 6000],  "basis": "low: touch-ups; medium: redecorate rooms; high: whole house"},
+    "other":         {"low": [100, 500],    "medium": [500, 2000],   "high": [2000, 8000],  "basis": "generic range - low confidence"}
+  }
+}

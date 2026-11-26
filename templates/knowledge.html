@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Knowledge base{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Knowledge base</h1>
+  <p class="muted">The documents the triage agent searches (retrieval-augmented generation). Each section is one passage with an id the agent cites. Try a search to see what the agent would retrieve.</p>
+  <form id="kb-search" class="kb-search">
+    <input id="kb-q" type="text" placeholder="e.g. black mould on a bedroom wall" aria-label="Search the knowledge base">
+    <button class="btn primary" type="submit">Search</button>
+  </form>
+  <div id="kb-results"></div>
+</section>
+<section class="card">
+  <h2>Documents</h2>
+  <p id="kb-meta" class="muted small"></p>
+  <div id="kb-docs" class="kb-docs"><p class="muted">Loading…</p></div>
+</section>
+{% endblock %}

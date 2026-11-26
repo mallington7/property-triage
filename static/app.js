@@ -1,0 +1,491 @@
+"use strict";
+
+/* Property Triage frontend: plain JS, talks to the Flask JSON API.
+   All model/user text is inserted with textContent (via h()), never innerHTML. */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+async function api(path, opts = {}) {
+  let res;
+  try {
+    res = await fetch(path, opts);
+  } catch {
+    throw Object.assign(new Error("Network error: could not reach the server."), { status: 0 });
+  }
+  if (res.status === 204) return null;
+  let body = null;
+  try { body = await res.json(); } catch { /* non-JSON */ }
+  if (!res.ok) {
+    throw Object.assign(new Error((body && body.error) || `Request failed (${res.status}).`),
+      { status: res.status, fields: (body && body.fields) || {} });
+  }
+  return body;
+}
+
+const STATUS_LABEL = { processing: "Processing", ready: "Ready", needs_review: "Needs review", failed: "Failed" };
+const DECISION_LABEL = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+const humanise = (s) => (s || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const cssId = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, "_");
+const money = (n) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(n);
+const pct = (x) => (x === null || x === undefined ? "–" : `${Math.round(x * 100)}%`);
+
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+function statusBadge(status) { return h("span", { class: `badge status-${status}` }, STATUS_LABEL[status] || status); }
+function decisionBadge(d) { return h("span", { class: `badge decision-${d}` }, DECISION_LABEL[d] || d); }
+function sevBadge(s) { return h("span", { class: `badge sev-${s}` }, humanise(s)); }
+
+async function refreshNavCount() {
+  try {
+    const { counts } = await api("/api/submissions?status=needs_review");
+    const n = counts.awaiting_review || 0;
+    const el = $("#nav-review-count");
+    el.textContent = n;
+    el.hidden = n === 0;
+  } catch { /* cosmetic */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* Submit page                                                          */
+/* ------------------------------------------------------------------ */
+function initSubmit() {
+  const limits = JSON.parse(document.body.dataset.limits);
+  const form = $("#submit-form");
+  const input = $("#photos");
+  const previews = $("#previews");
+  const dz = $("#dropzone");
+  const desc = $("#description");
+  const count = $("#desc-count");
+  const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
+  let files = [];
+
+  const setFieldError = (name, msg) => {
+    const p = $(`.field-error[data-for="${name}"]`);
+    if (p) p.textContent = msg || "";
+    const f = form.elements[name];
+    if (f && f.classList) f.classList.toggle("invalid", !!msg);
+  };
+  const clearErrors = () => {
+    form.querySelectorAll(".field-error").forEach((p) => (p.textContent = ""));
+    form.querySelectorAll(".invalid").forEach((f) => f.classList.remove("invalid"));
+    $("#form-error").hidden = true;
+  };
+
+  // Clear a field's error as soon as the user edits it.
+  form.addEventListener("input", (e) => { if (e.target.name) setFieldError(e.target.name, ""); });
+
+  desc.addEventListener("input", () => {
+    count.textContent = `${desc.value.length} / ${limits.max_description}`;
+    count.classList.toggle("warn", desc.value.trim().length < limits.min_description);
+  });
+
+  function addFiles(list) {
+    setFieldError("photos", "");
+    const problems = [];
+    for (const f of list) {
+      if (files.length >= limits.max_photos) { problems.push(`Only ${limits.max_photos} photos allowed.`); break; }
+      if (!ACCEPT.includes(f.type)) { problems.push(`${f.name}: not a JPEG, PNG or WebP image.`); continue; }
+      if (f.size > limits.max_photo_mb * 1024 * 1024) { problems.push(`${f.name}: larger than ${limits.max_photo_mb} MB.`); continue; }
+      files.push(f);
+    }
+    if (problems.length) setFieldError("photos", problems.join(" "));
+    renderPreviews();
+  }
+
+  function renderPreviews() {
+    previews.replaceChildren(...files.map((f, i) => {
+      const url = URL.createObjectURL(f);
+      return h("li", { class: "preview" },
+        h("img", { src: url, alt: f.name, onload: () => URL.revokeObjectURL(url) }),
+        h("span", { class: "preview-label" }, `Photo ${i + 1}`),
+        h("button", { type: "button", class: "remove", "aria-label": `Remove ${f.name}`,
+          onclick: () => { files.splice(i, 1); renderPreviews(); } }, "×"));
+    }));
+    dz.classList.toggle("full", files.length >= limits.max_photos);
+  }
+
+  input.addEventListener("change", () => { addFiles(input.files); input.value = ""; });
+  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+  dz.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearErrors();
+    // Client-side checks mirror the server's; the server is still the authority.
+    let ok = true;
+    if (form.address.value.trim().length < 3) { setFieldError("address", "Enter the property address."); ok = false; }
+    if (desc.value.trim().length < limits.min_description) {
+      setFieldError("description", `Please write at least ${limits.min_description} characters.`); ok = false;
+    }
+    if (!ok) return;
+
+    const fd = new FormData();
+    fd.append("address", form.address.value);
+    fd.append("postcode", form.postcode.value);
+    fd.append("description", desc.value);
+    files.forEach((f) => fd.append("photos", f, f.name));
+
+    const btn = $("#submit-btn");
+    btn.disabled = true;
+    btn.replaceChildren(h("span", { class: "spinner small" }), " Uploading…");
+    try {
+      const res = await api("/api/submissions", { method: "POST", body: fd });
+      location.href = res.url;
+    } catch (err) {
+      const box = $("#form-error");
+      box.textContent = err.message;
+      box.hidden = false;
+      for (const [k, v] of Object.entries(err.fields || {})) setFieldError(k, v);
+      btn.disabled = false;
+      btn.textContent = "Run triage";
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Result page                                                          */
+/* ------------------------------------------------------------------ */
+function initResult() {
+  const sid = document.body.dataset.sid;
+  const root = $("#result-root");
+  let timer = null;
+  let polls = 0;
+
+  async function load() {
+    try {
+      const sub = await api(`/api/submissions/${sid}`);
+      render(sub);
+      if (sub.status === "processing") {
+        polls += 1;
+        timer = setTimeout(load, polls < 20 ? 1500 : 4000);
+      } else {
+        refreshNavCount();
+      }
+    } catch (err) {
+      root.replaceChildren(h("div", { class: "alert error" }, err.status === 404 ? "Submission not found." : err.message));
+      if (err.status !== 404) timer = setTimeout(load, 5000);
+    }
+  }
+
+  function photoThumbs(sub, indexes) {
+    if (!indexes || !indexes.length) return null;
+    return h("div", { class: "thumbs" }, indexes.map((i) => {
+      const p = sub.photos.find((x) => x.idx === i);
+      return p ? h("a", { href: p.url, target: "_blank", rel: "noopener", title: `Photo ${i}` },
+        h("img", { src: p.url, alt: `Photo ${i}` }), h("span", {}, `Photo ${i}`)) : null;
+    }));
+  }
+
+  function section(title, ...body) {
+    return h("section", { class: "card" }, h("h2", {}, title), ...body);
+  }
+
+  // Citation numbers follow the order of r.citations; defects/risks link to them.
+  let citeIndex = {};
+  function citeMarks(ids) {
+    if (!ids || !ids.length) return null;
+    return h("span", { class: "cites" }, ids.map((id) => h("a", { href: `#cite-${cssId(id)}`, title: id }, `[${citeIndex[id] || "?"}]`)));
+  }
+
+  function render(sub) {
+    const r = sub.result;
+    citeIndex = {};
+    if (r) r.citations.forEach((c, i) => { citeIndex[c.source_id] = i + 1; });
+    const header = h("div", { class: "result-head" },
+      h("div", {},
+        h("h1", {}, sub.address),
+        h("p", { class: "muted" }, [sub.postcode, `Submitted ${fmtDate(sub.created_at)}`].filter(Boolean).join(" · "))),
+      h("div", { class: "head-badges" }, statusBadge(sub.status), decisionBadge(sub.decision)));
+
+    const blocks = [header];
+
+    if (sub.status === "processing") {
+      blocks.push(h("div", { class: "card processing" }, h("span", { class: "spinner" }),
+        h("div", {}, h("strong", {}, "Analysing description and photos…"),
+          h("p", { class: "muted" }, "This usually takes 15–60 seconds. The page updates automatically."))));
+    } else if (sub.status === "failed") {
+      blocks.push(h("div", { class: "alert error big" },
+        h("strong", {}, "Triage failed. "), sub.error || "Unknown error.",
+        h("div", { class: "actions" }, h("button", { class: "btn", type: "button", onclick: retry }, "Retry triage"))));
+    } else if (sub.status === "needs_review") {
+      blocks.push(h("div", { class: "alert warn big" },
+        h("strong", {}, "Needs human review"),
+        h("ul", {}, sub.review_reasons.map((x) => h("li", {}, x)))));
+    } else if (sub.status === "ready") {
+      blocks.push(h("div", { class: "alert ok big" }, h("strong", {}, "Ready. "),
+        "No review rules were triggered. A reviewer should still confirm before acting."));
+    }
+
+    if (r) {
+      blocks.push(h("div", { class: "grid-2" },
+        section("Summary",
+          h("p", { class: "summary" }, r.summary),
+          h("dl", { class: "kv" },
+            h("dt", {}, "Overall condition"), h("dd", {}, h("span", { class: `badge cond-${r.overall_condition}` }, humanise(r.overall_condition))),
+            h("dt", {}, "Confidence"), h("dd", {}, confidenceBar(r.confidence)),
+            h("dt", {}, "Recommended action"), h("dd", {}, r.recommended_action),
+            ...totalCost(r.defects))),
+        section("Property facts", factsTable(r.property))));
+
+      blocks.push(section(`Defects (${r.defects.length})`,
+        r.defects.length ? h("div", { class: "items" }, r.defects.map((d) => h("article", { class: `item sev-border-${d.severity}` },
+          h("div", { class: "item-head" }, h("h3", {}, d.title, citeMarks(d.citation_ids)), sevBadge(d.severity)),
+          h("p", {}, d.description),
+          h("p", { class: "evidence" }, h("span", { class: "label" }, `Evidence (${humanise(d.source)}): `), d.evidence),
+          h("div", { class: "item-foot" },
+            h("span", { class: "muted small" }, `${humanise(d.category)} · confidence ${pct(d.confidence)}`,
+              d.estimated_cost ? h("span", { class: "cost", title: "Indicative range from the repair-cost tool, not a quote" },
+                ` · est. ${money(d.estimated_cost.low)}–${money(d.estimated_cost.high)}`) : null),
+            photoThumbs(sub, d.photo_indexes)))))
+          : h("p", { class: "muted" }, "No defects identified.")));
+
+      const side = [];
+      side.push(section(`Risks (${r.risks.length})`,
+        r.risks.length ? h("ul", { class: "plain" }, r.risks.map((k) => h("li", {},
+          sevBadge(k.severity), " ", h("strong", {}, k.title), citeMarks(k.citation_ids), h("p", { class: "muted" }, k.detail))))
+          : h("p", { class: "muted" }, "None identified.")));
+      side.push(section(`Missing information (${r.missing_info.length})`,
+        r.missing_info.length ? h("ul", { class: "plain missing" }, r.missing_info.map((m) => h("li", {},
+          h("strong", {}, m.item), h("p", { class: "muted" }, m.why_it_matters))))
+          : h("p", { class: "muted" }, "Nothing flagged as missing.")));
+      blocks.push(h("div", { class: "grid-2" }, ...side));
+
+      blocks.push(section(`Sources (${r.citations.length})`,
+        r.citations.length ? h("ol", { class: "sources" }, r.citations.map((c) => h("li", { id: `cite-${cssId(c.source_id)}` },
+          h("div", {}, h("span", { class: "chip" }, c.source_id), " ",
+            c.source_url && c.source_url.startsWith("http")
+              ? h("a", { href: c.source_url, target: "_blank", rel: "noopener" }, h("strong", {}, c.title))
+              : h("strong", {}, c.title),
+            c.publisher ? h("span", { class: "muted small" }, ` · ${c.publisher}`) : null),
+          h("blockquote", {}, c.excerpt),
+          h("p", { class: "muted small" }, "Supports: ", c.supports))))
+          : h("p", { class: "muted" }, "No knowledge-base passages were cited. Statements rest only on the description, photo analysis and tool results."),
+        h("p", { class: "muted small" }, "Quotes are checked against the knowledge base; a citation whose quote does not match its source is removed. ",
+          h("a", { href: "/knowledge" }, "Browse the knowledge base"))));
+    }
+
+    if (sub.trace && sub.trace.length) blocks.push(traceSection(sub.trace));
+
+    if (sub.photos.length) {
+      blocks.push(section(`Photos (${sub.photos.length})`, photoThumbs(sub, sub.photos.map((p) => p.idx))));
+    }
+    blocks.push(section("Original description", h("p", { class: "pre" }, sub.description)));
+
+    if (sub.status !== "processing") blocks.push(reviewPanel(sub));
+
+    blocks.push(h("p", { class: "meta muted small" },
+      [sub.model_id && `Model ${sub.model_id}`, sub.prompt_version && `prompt ${sub.prompt_version}`,
+        sub.latency_ms != null && `${(sub.latency_ms / 1000).toFixed(1)} s`,
+        sub.input_tokens != null && `${sub.input_tokens} in / ${sub.output_tokens} out tokens`].filter(Boolean).join(" · ")));
+
+    root.replaceChildren(...blocks);
+  }
+
+  function totalCost(defects) {
+    const costed = defects.filter((d) => d.estimated_cost);
+    if (!costed.length) return [];
+    const lo = costed.reduce((a, d) => a + d.estimated_cost.low, 0);
+    const hi = costed.reduce((a, d) => a + d.estimated_cost.high, 0);
+    return [h("dt", {}, "Indicative repairs"),
+      h("dd", {}, `${money(lo)}–${money(hi)}`, h("span", { class: "muted small" }, ` (${costed.length} of ${defects.length} defects costed)`))];
+  }
+
+  function traceSection(trace) {
+    const steps = trace.filter((t) => t.kind === "model").length;
+    const tools = trace.filter((t) => t.kind === "tool");
+    const failed = tools.filter((t) => t.status === "error").length;
+    const rows = trace.map((t) => {
+      if (t.kind === "model") {
+        return h("li", { class: "tr-model" },
+          h("div", { class: "tr-head" }, h("span", { class: "tr-step" }, `Step ${t.step}`), h("strong", {}, "Model"),
+            h("span", { class: "muted small" }, `${(t.ms / 1000).toFixed(1)} s${t.forced_submit ? " · final turn, submit forced" : ""}`)),
+          t.text ? h("p", { class: "tr-text" }, t.text) : null,
+          t.calls && t.calls.length ? h("p", { class: "muted small" }, "Calls: ", t.calls.join(", ")) : null);
+      }
+      if (t.kind === "tool") {
+        return h("li", { class: `tr-tool tr-${t.status}` },
+          h("details", {},
+            h("summary", {}, h("span", { class: "chip" }, t.tool), " ",
+              h("span", { class: `badge ${t.status === "ok" ? "status-ready" : "status-failed"}` }, t.status === "ok" ? "OK" : "Error"),
+              h("span", { class: "muted small" }, ` ${t.ms} ms`), " ", h("span", { class: "tr-args" }, argSummary(t.input))),
+            typeof t.input === "object" ? h("pre", {}, "Input: " + JSON.stringify(t.input, null, 2)) : null,
+            h("pre", {}, "Output: " + prettyMaybe(t.output))));
+      }
+      if (t.kind === "note") return h("li", { class: "tr-note" }, h("span", { class: "muted small" }, t.text));
+      return h("li", { class: "tr-error" }, h("strong", {}, "Stopped: "), t.text);
+    });
+    return h("section", { class: "card" },
+      h("details", { class: "trace" },
+        h("summary", {}, h("h2", { class: "inline" }, "How the AI reached this"),
+          h("span", { class: "muted small" }, ` ${steps} model step(s) · ${tools.length} tool call(s)${failed ? ` · ${failed} failed` : ""}`)),
+        h("ol", { class: "trace-list" }, rows)));
+  }
+
+  function argSummary(input) {
+    if (!input || typeof input !== "object") return input || "";
+    return Object.entries(input).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ");
+  }
+  function prettyMaybe(s) {
+    try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; }
+  }
+
+  function confidenceBar(c) {
+    const level = c < 0.6 ? "low" : c < 0.8 ? "mid" : "high";
+    return h("span", { class: `conf conf-${level}` }, h("span", { class: "bar" }, h("span", { style: `width:${Math.round(c * 100)}%` })), pct(c));
+  }
+
+  function factsTable(p) {
+    const row = (k, v) => [h("dt", {}, k), h("dd", { class: v == null || v === "unknown" ? "unknown" : "" }, v == null ? "Not stated" : v)];
+    return h("dl", { class: "kv" },
+      row("Type", humanise(p.property_type)), row("Bedrooms", p.bedrooms), row("Bathrooms", p.bathrooms),
+      row("Year built", p.year_built), row("Heating", p.heating), row("EPC rating", p.epc_rating),
+      row("Features", p.features.length ? p.features.join(", ") : null));
+  }
+
+  function reviewPanel(sub) {
+    const note = h("textarea", { rows: 2, maxlength: 1000, placeholder: "Reviewer note (required to reject)" }, sub.reviewer_note || "");
+    const err = h("p", { class: "field-error" });
+    const decide = async (decision) => {
+      err.textContent = "";
+      try {
+        const updated = await api(`/api/submissions/${sid}/decision`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision, note: note.value }),
+        });
+        render(updated);
+        refreshNavCount();
+      } catch (e) { err.textContent = e.message; }
+    };
+    return h("section", { class: "card review" },
+      h("h2", {}, "Reviewer decision"),
+      sub.decision !== "pending"
+        ? h("p", {}, decisionBadge(sub.decision), ` on ${fmtDate(sub.decided_at)}`, sub.reviewer_note ? ` — “${sub.reviewer_note}”` : "")
+        : h("p", { class: "muted" }, "Confirm or reject the AI triage."),
+      note, err,
+      h("div", { class: "actions" },
+        h("button", { class: "btn primary", type: "button", onclick: () => decide("approved") }, "Approve"),
+        h("button", { class: "btn danger", type: "button", onclick: () => decide("rejected") }, "Reject"),
+        sub.decision !== "pending" ? h("button", { class: "btn ghost", type: "button", onclick: () => decide("pending") }, "Reset") : null));
+  }
+
+  async function retry() {
+    try {
+      await api(`/api/submissions/${sid}/retry`, { method: "POST" });
+      polls = 0;
+      clearTimeout(timer);
+      load();
+    } catch (e) { alert(e.message); }
+  }
+
+  load();
+}
+
+/* ------------------------------------------------------------------ */
+/* Queue page                                                           */
+/* ------------------------------------------------------------------ */
+function initQueue() {
+  const body = $("#queue-body");
+  let status = new URLSearchParams(location.search).get("status") || "";
+  let timer = null;
+
+  document.querySelectorAll("#filters .filter").forEach((b) => {
+    b.classList.toggle("active", b.dataset.status === status);
+    b.addEventListener("click", () => {
+      status = b.dataset.status;
+      document.querySelectorAll("#filters .filter").forEach((x) => x.classList.toggle("active", x === b));
+      history.replaceState(null, "", status ? `?status=${status}` : location.pathname);
+      load();
+    });
+  });
+
+  async function load() {
+    clearTimeout(timer);
+    try {
+      const { items, counts } = await api(`/api/submissions${status ? `?status=${status}` : ""}`);
+      const total = Object.entries(counts).filter(([k]) => k !== "awaiting_review").reduce((a, [, b]) => a + b, 0);
+      document.querySelectorAll("#filters .filter").forEach((b) => {
+        $(".count", b).textContent = b.dataset.status ? (counts[b.dataset.status] || 0) : total;
+      });
+      body.replaceChildren(...(items.length ? items.map((s) => h("tr", { class: "clickable", tabindex: 0,
+        onclick: () => (location.href = `/s/${s.id}`), onkeydown: (e) => e.key === "Enter" && (location.href = `/s/${s.id}`) },
+        h("td", { class: "nowrap" }, fmtDate(s.created_at)),
+        h("td", {}, h("div", {}, s.address), s.review_reasons.length
+          ? h("div", { class: "muted small" }, s.review_reasons[0] + (s.review_reasons.length > 1 ? ` (+${s.review_reasons.length - 1} more)` : "")) : null),
+        h("td", {}, s.photo_count),
+        h("td", {}, s.overall_condition ? h("span", { class: `badge cond-${s.overall_condition}` }, humanise(s.overall_condition)) : "–"),
+        h("td", {}, pct(s.confidence)),
+        h("td", {}, statusBadge(s.status)),
+        h("td", {}, decisionBadge(s.decision))))
+        : [h("tr", {}, h("td", { colspan: 7, class: "muted center" }, "Nothing here yet. ", h("a", { href: "/" }, "Create a submission")))]));
+      $("#nav-review-count").textContent = counts.awaiting_review || 0;
+      $("#nav-review-count").hidden = !counts.awaiting_review;
+      if (counts.processing) timer = setTimeout(load, 3000);
+    } catch (err) {
+      body.replaceChildren(h("tr", {}, h("td", { colspan: 7, class: "error-text center" }, err.message)));
+    }
+  }
+  load();
+}
+
+/* ------------------------------------------------------------------ */
+/* Knowledge page                                                       */
+/* ------------------------------------------------------------------ */
+function initKnowledge() {
+  const results = $("#kb-results");
+  $("#kb-search").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = $("#kb-q").value.trim();
+    results.replaceChildren(h("p", { class: "muted" }, "Searching…"));
+    try {
+      const res = await api(`/api/knowledge/search?q=${encodeURIComponent(q)}`);
+      results.replaceChildren(
+        h("p", { class: "muted small" }, `Passages scoring below ${res.min_score} count as not relevant and are not given to the agent.`),
+        h("ol", { class: "kb-hits" }, res.results.map((r) => h("li", { class: r.relevant ? "" : "irrelevant" },
+          h("div", {}, h("span", { class: `badge ${r.relevant ? "status-ready" : ""}` }, r.score.toFixed(2)), " ",
+            h("span", { class: "chip" }, r.id), " ", h("strong", {}, r.title), h("span", { class: "muted" }, ` — ${r.heading}`)),
+          h("p", { class: "small" }, r.text)))));
+    } catch (err) {
+      results.replaceChildren(h("p", { class: "error-text" }, err.message));
+    }
+  });
+
+  (async () => {
+    try {
+      const res = await api("/api/knowledge");
+      const n = res.documents.reduce((a, d) => a + d.chunks.length, 0);
+      $("#kb-meta").textContent = `${res.documents.length} documents · ${n} passages · embeddings: ${res.embedder}`;
+      $("#kb-docs").replaceChildren(...res.documents.map((d) => h("details", { class: "kb-doc" },
+        h("summary", {}, h("strong", {}, d.title), h("span", { class: "muted small" }, ` · ${d.publisher} · ${d.chunks.length} passages`)),
+        d.source_url.startsWith("http") ? h("p", { class: "small" }, h("a", { href: d.source_url, target: "_blank", rel: "noopener" }, d.source_url)) : null,
+        d.chunks.map((c) => h("div", { class: "kb-chunk" }, h("span", { class: "chip" }, c.id), " ", h("strong", {}, c.heading),
+          h("p", { class: "small" }, c.text))))));
+    } catch (err) {
+      $("#kb-docs").replaceChildren(h("p", { class: "error-text" }, err.message));
+    }
+  })();
+}
+
+const page = document.body.dataset.page;
+if (page === "submit") initSubmit();
+if (page === "result") initResult();
+if (page === "queue") initQueue();
+if (page === "knowledge") initKnowledge();
+if (page !== "queue") refreshNavCount();

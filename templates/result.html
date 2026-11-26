@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Triage result{% endblock %}
+{% block body_attrs %}data-sid="{{ sid }}"{% endblock %}
+{% block content %}
+<div id="result-root" class="result">
+  <div class="loading-block"><span class="spinner"></span> Loading…</div>
+</div>
+{% endblock %}

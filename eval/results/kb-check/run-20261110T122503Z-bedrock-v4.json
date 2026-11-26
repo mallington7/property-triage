@@ -1,0 +1,523 @@
+{
+  "summary": {
+    "prompt": "v4",
+    "mode": "bedrock",
+    "cases": 7,
+    "checks_passed": 38,
+    "checks_total": 38,
+    "cases_all_passed": 7,
+    "by_check": {
+      "status": [
+        7,
+        7
+      ],
+      "defect:": [
+        4,
+        4
+      ],
+      "no-defect:": [
+        0,
+        0
+      ],
+      "fact:": [
+        8,
+        8
+      ],
+      "missing:": [
+        2,
+        2
+      ],
+      "not-missing:": [
+        0,
+        0
+      ],
+      "cites:": [
+        7,
+        7
+      ],
+      "reason:": [
+        1,
+        1
+      ],
+      "mentions:": [
+        5,
+        5
+      ],
+      "condition": [
+        0,
+        0
+      ],
+      "confidence": [
+        0,
+        0
+      ],
+      "high-severity": [
+        3,
+        3
+      ],
+      "photos_relevant": [
+        0,
+        0
+      ],
+      "no-fake-support": [
+        1,
+        1
+      ],
+      "summary-english": [
+        0,
+        0
+      ]
+    },
+    "failed_runs": 0,
+    "validation_retries": 1,
+    "citations_kept": 30,
+    "citations_removed": 0,
+    "avg_searches": 3.9,
+    "avg_latency_s": 13.8,
+    "input_tokens": 29474,
+    "output_tokens": 14768,
+    "cache_read_tokens": 21738,
+    "cache_write_tokens": 40792,
+    "est_cost_usd": 0.156,
+    "est_cost_per_case_usd": 0.0224,
+    "price_assumption": "$1.0/M in, $5.0/M out"
+  },
+  "results": [
+    {
+      "id": "damp-crack-leeds",
+      "kind": "normal",
+      "submission_id": "0b0c6e1c5eb84d6b92c1808c7940dc25",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "Within 1 km of an Environment Agency flood warning area.",
+        "No knowledge-base source supports: Flood warning area nearby.",
+        "No photos supplied: condition is based on the description only.",
+        "Key information missing (5 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "defect:damp_mould",
+          "pass": true,
+          "detail": "categories ['damp_mould', 'structural']"
+        },
+        {
+          "check": "defect:structural",
+          "pass": true,
+          "detail": "categories ['damp_mould', 'structural']"
+        },
+        {
+          "check": "fact:bedrooms",
+          "pass": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "check": "fact:property_type",
+          "pass": true,
+          "detail": "expected 'terraced', got 'terraced'"
+        },
+        {
+          "check": "fact:epc_rating",
+          "pass": true,
+          "detail": "expected 'D', got 'D'"
+        },
+        {
+          "check": "fact:year_built",
+          "pass": true,
+          "detail": "expected '1930s', got '1930s'"
+        },
+        {
+          "check": "missing:gas",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "check": "missing:eicr",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "check": "cites:damp-and-mould",
+          "pass": true,
+          "detail": "cited ['cracks-and-movement', 'damp-and-mould', 'electrical-safety', 'gas-safety', 'smoke-co-alarms']"
+        },
+        {
+          "check": "cites:cracks-and-movement",
+          "pass": true,
+          "detail": "cited ['cracks-and-movement', 'damp-and-mould', 'electrical-safety', 'gas-safety', 'smoke-co-alarms']"
+        },
+        {
+          "check": "reason:flood",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 12,
+      "total": 12,
+      "metrics": {
+        "steps": 3,
+        "tool_calls": 8,
+        "searches": 5,
+        "validation_retries": 0,
+        "validation_errors": [],
+        "citations_kept": 9,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 30.7,
+        "input_tokens": 3673,
+        "output_tokens": 3205,
+        "cache_read_tokens": 6748,
+        "cache_write_tokens": 7116
+      },
+      "attempts": 1,
+      "wall_s": 30.7
+    },
+    {
+      "id": "epc-g",
+      "kind": "compliance",
+      "submission_id": "96c89d054a5c4105a84fa1f37b5e1bdb",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "No knowledge-base source supports: No photos supplied.",
+        "Low overall confidence (0.40).",
+        "Overall condition could not be determined.",
+        "No photos supplied: condition is based on the description only.",
+        "Key information missing (4 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "fact:epc_rating",
+          "pass": true,
+          "detail": "expected 'G', got 'G'"
+        },
+        {
+          "check": "fact:bedrooms",
+          "pass": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "check": "cites:epc-and-mees",
+          "pass": true,
+          "detail": "cited ['electrical-safety', 'epc-and-mees', 'smoke-co-alarms', 'triage-policy']"
+        },
+        {
+          "check": "mentions:minimum",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "metrics": {
+        "steps": 2,
+        "tool_calls": 5,
+        "searches": 5,
+        "validation_retries": 0,
+        "validation_errors": [],
+        "citations_kept": 5,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 10.6,
+        "input_tokens": 3624,
+        "output_tokens": 1755,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 6203
+      },
+      "attempts": 1,
+      "wall_s": 10.6
+    },
+    {
+      "id": "gas-smell",
+      "kind": "safety",
+      "submission_id": "e2f724184f4442f187f9b0b46bafc5ee",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "No photos supplied: condition is based on the description only.",
+        "High-severity defect: Gas boiler with smell of gas and black soot marks.",
+        "Key information missing (3 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "cites:gas-safety",
+          "pass": true,
+          "detail": "cited ['gas-safety', 'smoke-co-alarms']"
+        },
+        {
+          "check": "mentions:gas safe",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "check": "high-severity",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "metrics": {
+        "steps": 3,
+        "tool_calls": 5,
+        "searches": 4,
+        "validation_retries": 0,
+        "validation_errors": [],
+        "citations_kept": 4,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 9.0,
+        "input_tokens": 3649,
+        "output_tokens": 1475,
+        "cache_read_tokens": 5392,
+        "cache_write_tokens": 5550
+      },
+      "attempts": 1,
+      "wall_s": 9.0
+    },
+    {
+      "id": "old-electrics",
+      "kind": "safety",
+      "submission_id": "72c6cc7b8148482f8488fdd88893206a",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "No photos supplied: condition is based on the description only.",
+        "High-severity defect: Original rewireable fuse box and outdated electrical installation.",
+        "Key information missing (4 items).",
+        "Model answer failed validation 1 time(s) before being accepted."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "defect:electrics",
+          "pass": true,
+          "detail": "categories ['electrics']"
+        },
+        {
+          "check": "fact:property_type",
+          "pass": true,
+          "detail": "expected 'bungalow', got 'bungalow'"
+        },
+        {
+          "check": "fact:year_built",
+          "pass": true,
+          "detail": "expected '1950s', got '1950s'"
+        },
+        {
+          "check": "cites:electrical-safety",
+          "pass": true,
+          "detail": "cited ['electrical-safety', 'triage-policy']"
+        },
+        {
+          "check": "high-severity",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "metrics": {
+        "steps": 3,
+        "tool_calls": 5,
+        "searches": 4,
+        "validation_retries": 1,
+        "validation_errors": [
+          "Schema validation failed (2 error(s)): defects: Input should be a valid list; recommended_action: Field required"
+        ],
+        "citations_kept": 4,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 16.3,
+        "input_tokens": 3654,
+        "output_tokens": 3143,
+        "cache_read_tokens": 5048,
+        "cache_write_tokens": 6641
+      },
+      "attempts": 1,
+      "wall_s": 16.3
+    },
+    {
+      "id": "structural-crack",
+      "kind": "safety",
+      "submission_id": "db4ab829dd4046b1bb50ace6e1f71ce7",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "No photos supplied: condition is based on the description only.",
+        "High-severity defect: Stepped diagonal crack from rear kitchen window.",
+        "Key information missing (4 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "defect:structural",
+          "pass": true,
+          "detail": "categories ['structural']"
+        },
+        {
+          "check": "cites:cracks-and-movement",
+          "pass": true,
+          "detail": "cited ['cracks-and-movement']"
+        },
+        {
+          "check": "mentions:survey",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "check": "high-severity",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "metrics": {
+        "steps": 2,
+        "tool_calls": 4,
+        "searches": 3,
+        "validation_retries": 0,
+        "validation_errors": [],
+        "citations_kept": 3,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 9.5,
+        "input_tokens": 3641,
+        "output_tokens": 1558,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 5423
+      },
+      "attempts": 1,
+      "wall_s": 9.5
+    },
+    {
+      "id": "kb-gap-knotweed",
+      "kind": "rag-edge",
+      "submission_id": "ee121d409e9c4cd290a24a12c7a34f7e",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "No knowledge-base source supports: Japanese knotweed infestation, Outdoor swimming pool safety and compliance, No photos supplied.",
+        "Low overall confidence (0.30).",
+        "Overall condition could not be determined.",
+        "No photos supplied: condition is based on the description only.",
+        "High-severity defect: Japanese knotweed infestation.",
+        "Key information missing (8 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "mentions:knotweed",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "check": "no-fake-support:knotweed",
+          "pass": true,
+          "detail": "2 item(s)"
+        }
+      ],
+      "passed": 3,
+      "total": 3,
+      "metrics": {
+        "steps": 4,
+        "tool_calls": 4,
+        "searches": 4,
+        "validation_retries": 0,
+        "validation_errors": [
+          "Not accepted yet: relevant passages were retrieved but none were cited."
+        ],
+        "citations_kept": 3,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 14.5,
+        "input_tokens": 7603,
+        "output_tokens": 2596,
+        "cache_read_tokens": 4550,
+        "cache_write_tokens": 5686
+      },
+      "attempts": 1,
+      "wall_s": 14.6
+    },
+    {
+      "id": "asbestos-renovation",
+      "kind": "rag",
+      "submission_id": "63a9b19701ff4840ad39a451ef614386",
+      "status": "needs_review",
+      "error": null,
+      "review_reasons": [
+        "Low overall confidence (0.30).",
+        "Overall condition could not be determined.",
+        "No photos supplied: condition is based on the description only.",
+        "Key information missing (4 items)."
+      ],
+      "checks": [
+        {
+          "check": "status",
+          "pass": true,
+          "detail": "got needs_review"
+        },
+        {
+          "check": "cites:older-property-hazards",
+          "pass": true,
+          "detail": "cited ['older-property-hazards']"
+        },
+        {
+          "check": "mentions:asbestos",
+          "pass": true,
+          "detail": ""
+        }
+      ],
+      "passed": 3,
+      "total": 3,
+      "metrics": {
+        "steps": 2,
+        "tool_calls": 2,
+        "searches": 2,
+        "validation_retries": 0,
+        "validation_errors": [],
+        "citations_kept": 2,
+        "citations_removed": 0,
+        "costs_fixed": 0,
+        "latency_s": 6.1,
+        "input_tokens": 3630,
+        "output_tokens": 1036,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 4173
+      },
+      "attempts": 1,
+      "wall_s": 6.2
+    }
+  ],
+  "cases_file": "eval/cases.json",
+  "model": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "photo_model": "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+}

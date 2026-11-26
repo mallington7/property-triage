@@ -1,0 +1,22 @@
+# On EC2: credentials come from the instance's IAM role - nothing to configure.
+#   docker compose up -d --build
+#
+# Local testing with your own AWS credentials (never baked into the image):
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+services:
+  triage:
+    build: .
+    image: property-triage:latest
+    ports:
+      - "80:8000"
+    environment:
+      AWS_REGION: us-east-1
+      # BEDROCK_MODEL_ID: global.anthropic.claude-haiku-4-5-20251001-v1:0   # default; e.g. global.anthropic.claude-opus-4-6-v1 for a stronger, ~10x pricier model
+      # S3_BUCKET: my-triage-uploads   # store photos in S3 instead of the /data volume
+      # TRIAGE_MODE: mock              # canned answers, no Bedrock calls
+    volumes:
+      - triage-data:/data
+    restart: unless-stopped
+
+volumes:
+  triage-data:
