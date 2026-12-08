@@ -153,6 +153,7 @@ def _check(ans: ChatAnswer, facts: Facts, kb):
         full = kb.get(c.source_id) if kb else None
         kept.append({"source_id": c.source_id, "excerpt": c.excerpt, "title": chunk["title"],
                      "section": chunk.get("section"), "publisher": chunk.get("publisher"),
+                     "version": chunk.get("version"),
                      "source_url": (full or {}).get("source_url")})
     valid = {k["source_id"] for k in kept}
     text = ans.answer

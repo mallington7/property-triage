@@ -207,6 +207,27 @@ def retrievable_chunks(model):
     return out
 
 
+def delete_document(doc_id):
+    """Delete the document (versions and chunks cascade) and every embedding no chunk refers to any more."""
+    with connect() as conn:
+        chunks = conn.execute("SELECT COUNT(*) FROM doc_chunks c JOIN document_versions v ON v.id = c.version_id "
+                              "WHERE v.doc_id = ?", (doc_id,)).fetchone()[0]
+        conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+    return {"chunks": chunks, "embeddings": delete_orphan_embeddings()}
+
+
+def delete_orphan_embeddings():
+    """Embeddings are shared by input hash; drop the ones no chunk (of any version) refers to any more."""
+    with connect() as conn:
+        return conn.execute("DELETE FROM embeddings WHERE embed_hash NOT IN (SELECT embed_hash FROM doc_chunks)").rowcount
+
+
+def in_progress(doc_id):
+    with connect() as conn:
+        return conn.execute(f"SELECT 1 FROM document_versions WHERE doc_id = ? AND status IN "
+                            f"({','.join('?' * len(IN_PROGRESS))})", (doc_id, *IN_PROGRESS)).fetchone() is not None
+
+
 def users_name(user_id):
     u = db.get_user(user_id) if user_id else None
     return u["username"] if u else None

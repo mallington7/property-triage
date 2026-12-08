@@ -572,7 +572,8 @@ function initKnowledge() {
           h("span", { class: "chip" }, d.id), " ", d.publisher || "", d.source_url && d.source_url.startsWith("http")
             ? [" · ", h("a", { href: d.source_url, target: "_blank", rel: "noopener" }, "source")] : null)),
         canEdit ? h("div", { class: "actions" },
-          h("button", { class: "btn", type: "button", onclick: () => act(d.id, d.archived ? "restore" : "archive") }, d.archived ? "Restore" : "Archive")) : null),
+          h("button", { class: "btn", type: "button", onclick: () => act(d.id, d.archived ? "restore" : "archive") }, d.archived ? "Restore" : "Archive"),
+          h("button", { class: "btn danger", type: "button", onclick: () => remove(d) }, "Delete")) : null),
       d.archived ? h("div", { class: "alert warn" }, "Archived: kept, but not searched by the agent or the chat.") : null,
       h("dl", { class: "kv" },
         h("dt", {}, "Category"), h("dd", {}, catLabel(d.category)),
@@ -581,6 +582,8 @@ function initKnowledge() {
           d.label_confidence != null ? ` (confidence ${pct(d.label_confidence)})` : ""),
         h("dt", {}, "Language"), h("dd", {}, d.language || "–")),
       editor,
+      canEdit ? detailsEditor(d) : null,
+      canEdit ? newVersionForm(d) : null,
       h("h3", { class: "mt" }, "Versions"),
       h("table", { class: "queue small" }, h("thead", {}, h("tr", {}, ["Version", "File", "Status", "Passages", "Embeddings", "Uploaded", "Files"].map((t) => h("th", {}, t)))),
         h("tbody", {}, d.versions.map((v) => h("tr", {},
@@ -589,7 +592,8 @@ function initKnowledge() {
           h("td", {}, docBadge(v.status), v.error ? h("div", { class: "error-text" }, v.error) : null,
             canEdit && v.status === "failed" ? h("button", { class: "btn small", type: "button", onclick: () => retry(d.id, v.version) }, "Retry") : null),
           h("td", {}, v.stats.chunks ?? "–"),
-          h("td", {}, v.stats.chunks != null ? `${v.stats.new_embeddings} new · ${v.stats.reused_embeddings} reused` : "–"),
+          h("td", {}, v.stats.chunks != null ? `${v.stats.new_embeddings} new · ${v.stats.reused_embeddings} reused` : "–",
+            v.stats.unchanged_content ? h("div", { class: "muted" }, "same text as before") : null),
           h("td", { class: "nowrap" }, fmtDate(v.uploaded_at), v.uploaded_by ? h("div", { class: "muted" }, v.uploaded_by) : null),
           h("td", { class: "nowrap" }, [["markdown", ".md", v.md_available], ["metadata", ".json", v.json_available], ["original", "original", v.original_available]]
             .filter(([, , ok]) => ok).map(([k, label]) => h("a", { href: `/api/documents/${encodeURIComponent(d.id)}/versions/${v.version}/${k}`, target: "_blank", rel: "noopener", class: "filelink" }, label))))))),
@@ -615,6 +619,56 @@ function initKnowledge() {
           load();
         } catch (err) { msg.className = "small error-text"; msg.textContent = err.message; }
       } }, "Save labels"), " ", msg);
+  }
+
+  function detailsEditor(d) {
+    const title = h("input", { type: "text", value: d.title, maxlength: 200, "aria-label": "Title" });
+    const publisher = h("input", { type: "text", value: d.publisher || "", maxlength: 200, "aria-label": "Publisher" });
+    const url = h("input", { type: "text", value: d.source_url || "", maxlength: 500, "aria-label": "Source URL", placeholder: "https://..." });
+    const msg = h("span", { class: "small" });
+    return h("details", { class: "label-editor" }, h("summary", {}, "Edit title and source"),
+      h("p", { class: "muted small" }, "The title is part of every passage's embedding, so changing it re-embeds this document. Publisher and URL do not."),
+      h("div", { class: "field" }, h("label", {}, "Title"), title),
+      h("div", { class: "grid-2 tight" }, h("div", { class: "field" }, h("label", {}, "Publisher"), publisher),
+        h("div", { class: "field" }, h("label", {}, "Source URL"), url)),
+      h("button", { class: "btn primary", type: "button", onclick: async () => {
+        msg.className = "small muted"; msg.textContent = "Saving…";
+        try {
+          await api(`/api/documents/${encodeURIComponent(d.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: title.value, publisher: publisher.value, source_url: url.value }) });
+          load();
+        } catch (err) { msg.className = "small error-text"; msg.textContent = err.message; }
+      } }, "Save details"), " ", msg);
+  }
+
+  function newVersionForm(d) {
+    const file = h("input", { type: "file", name: "file", accept: ".pdf,.docx,.md,.markdown,.txt", required: true });
+    const msg = h("span", { class: "small" });
+    const form = h("form", { class: "label-editor" },
+      h("strong", {}, "Upload a new version"),
+      h("p", { class: "muted small" }, `Replaces v${d.current_version || "–"} once it is processed; until then the current version keeps being searched. Passages whose text did not change reuse their embeddings.`),
+      file, " ", h("button", { class: "btn primary", type: "submit" }, "Upload new version"), " ", msg);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msg.className = "small muted"; msg.textContent = "Uploading…";
+      try {
+        const res = await api(`/api/documents/${encodeURIComponent(d.id)}/versions`, { method: "POST", body: new FormData(form) });
+        msg.className = res.duplicate ? "small warn" : "small";
+        msg.textContent = res.duplicate ? res.message : `Uploaded as v${res.version}. Processing…`;
+        if (!res.duplicate) load();
+      } catch (err) { msg.className = "small error-text"; msg.textContent = err.message; }
+    });
+    return form;
+  }
+
+  async function remove(d) {
+    if (!confirm(`Delete "${d.title}" permanently? All ${d.versions.length} version(s), their passages, embeddings and stored files are removed. This cannot be undone. (Archive keeps it instead.)`)) return;
+    try {
+      await api(`/api/documents/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+      openDoc = null;
+      detail.hidden = true;
+      load();
+    } catch (err) { alert(err.message); }
   }
 
   async function act(id, action) {
@@ -666,6 +720,7 @@ function chatPanel(root, { submissionId = null, conversationId = null, onChange 
         h("li", { id: `c-${m.id}-${i + 1}` }, h("span", { class: "chip" }, c.source_id), " ",
           c.source_url && c.source_url.startsWith("http") ? h("a", { href: c.source_url, target: "_blank", rel: "noopener" }, c.title) : h("strong", {}, c.title),
           c.section ? h("span", { class: "muted" }, ` — ${c.section}`) : null,
+          c.version ? h("span", { class: "badge" }, `v${c.version}`) : null,
           h("blockquote", {}, c.excerpt)))) : null,
       m.notes && m.notes.length ? h("ul", { class: "msg-notes small" }, m.notes.map((n) => h("li", {}, n))) : null,
       m.role === "assistant" ? h("div", { class: "msg-meta muted small" },

@@ -444,6 +444,13 @@ def edit_document(doc_id):
     doc = _get_doc(doc_id, with_versions=False)
     body = request.get_json(silent=True) or {}
     updates, fields = {}, {}
+    title = None
+    if "title" in body:
+        title = " ".join(str(body["title"] or "").split())[:200]
+        if not title:
+            fields["title"] = "Required."
+        elif title == doc["title"]:
+            title = None
     if "category" in body:
         if body["category"] not in labeler.CATEGORIES:
             fields["category"] = "Not a known category."
@@ -461,16 +468,61 @@ def edit_document(doc_id):
         fields["source_url"] = "Must start with http:// or https://."
     if fields:
         return jsonify(error="Please fix the highlighted fields.", fields=fields), 400
-    if not updates:
+    if not updates and not title:
         return jsonify(error="Nothing to change."), 400
+    if title and docstore.in_progress(doc_id):
+        return jsonify(error="Wait for the current upload to finish before renaming."), 409
     if "category" in updates or "tags" in updates:
         updates.update(label_source="manual", label_confidence=None)
-    docstore.update_document(doc_id, **updates)
+    if updates:
+        docstore.update_document(doc_id, **updates)
+    if title:   # the title is part of each embedding input: re-embed (tags/category/source never are)
+        ingest.change_title(doc_id, title, _kb().embedder)
+        updates["title"] = title
     if doc["current_version"]:
         ingest.write_metadata(doc_id, doc["current_version"], storage)
     _kb().reload()           # filters and citation details change at once; no re-embedding needed
     log.info('{"event": "document_edited", "doc": "%s", "fields": %s}', doc_id, sorted(updates))
     return get_document(doc_id)
+
+
+@app.post("/api/documents/<doc_id>/versions")
+def replace_document(doc_id):
+    """Upload a new version. The current version keeps serving searches until the new one is ready."""
+    _require_admin()
+    _get_doc(doc_id, with_versions=False)
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(error="Choose a file to upload.", fields={"file": "Required."}), 400
+    data = f.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        return jsonify(error=f"The file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.", fields={"file": "Too large."}), 413
+    if not data:
+        return jsonify(error="The file is empty.", fields={"file": "Empty file."}), 400
+    if docstore.in_progress(doc_id):
+        return jsonify(error="A version of this document is still being processed."), 409
+    try:
+        got_id, version_id, n, dup = ingest.create_upload(f.filename, data, g.user["id"], storage, doc_id=doc_id)
+    except ExtractError as exc:
+        return jsonify(error=str(exc), fields={"file": str(exc)}), 400
+    if dup:
+        where = f"v{n} of this document" if got_id == doc_id else f"{got_id} v{n}"
+        return jsonify(duplicate=True, doc_id=got_id, version=n, status=dup["status"],
+                       message=f"This exact file is already in the knowledge base as {where}. Nothing was added."), 200
+    log.info('{"event": "document_replaced", "doc": "%s", "version": %d, "bytes": %d}', doc_id, n, len(data))
+    _start_ingest(version_id, data)
+    return jsonify(doc_id=doc_id, version=n, status="queued"), 202
+
+
+@app.delete("/api/documents/<doc_id>")
+def delete_document(doc_id):
+    _require_admin()
+    _get_doc(doc_id, with_versions=False)
+    if docstore.in_progress(doc_id):
+        return jsonify(error="A version of this document is still being processed."), 409
+    out = ingest.delete_document(doc_id, storage)
+    _kb().reload()
+    return jsonify(deleted=doc_id, **out)
 
 
 @app.post("/api/documents/<doc_id>/<action>")

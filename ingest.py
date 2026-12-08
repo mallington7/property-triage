@@ -177,8 +177,11 @@ def run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock
                                     embedder)
         done(t0, new=new, reused=reused, model=embedder.name)
 
+        previous = docstore.get_version(doc_id, doc["current_version"]) if doc["current_version"] else None
         docstore.make_current(doc_id, version_id)
         stats = {"chunks": len(chunks), "new_embeddings": new, "reused_embeddings": reused,
+                 "replaces_version": previous["version"] if previous else None,
+                 "unchanged_content": bool(previous and previous["content_hash"] == content_hash),
                  "sections": len(extracted.sections), "chars": extracted.text_chars,
                  "ms": int((time.monotonic() - started) * 1000)}
         docstore.update_version(version_id, stats=stats, trace=trace)
@@ -218,6 +221,52 @@ def write_metadata(doc_id, n, storage):
     key = f"{storage_prefix(doc_id, n)}/metadata.json"
     storage.put(key, json.dumps(metadata(doc, v), indent=2).encode("utf-8"), "application/json")
     docstore.update_version(v["id"], json_key=key)
+
+
+# --------------------------------------------------------------------------
+# Updates: title change (re-embed) and delete
+# --------------------------------------------------------------------------
+def change_title(doc_id, title, embedder):
+    """Rename a document. The title is part of every embedding input, so the current version's chunks get
+    new embed hashes; vectors already stored for those inputs are reused. Returns {new, reused, chunks}."""
+    doc = docstore.get_document(doc_id)
+    docstore.update_document(doc_id, title=title)
+    if not doc["current_version"]:
+        return {"chunks": 0, "new_embeddings": 0, "reused_embeddings": 0}
+    v = docstore.get_version(doc_id, doc["current_version"])
+    chunks = docstore.get_chunks(v["id"])
+    items = []
+    for c in chunks:
+        c["embed_hash"] = sha256(embed_input(title, c["heading"], c["text"]))
+        c["id"], c["n"] = c["chunk_id"], c["n"]
+        items.append((c["embed_hash"], embed_input(title, c["heading"], c["text"])))
+    new, reused = embed_missing(items, embedder)      # before switching hashes: retrieval never misses a vector
+    docstore.save_chunks(v["id"], chunks)
+    stats = {"chunks": len(chunks), "new_embeddings": new, "reused_embeddings": reused,
+             "removed_embeddings": docstore.delete_orphan_embeddings()}
+    trace = v["trace"] + [{"step": "re-embedded after title change", "t_ms": 0, **stats}]
+    docstore.update_version(v["id"], trace=trace)
+    log.info(json.dumps({"event": "document_retitled", "doc": doc_id, **stats}))
+    return stats
+
+
+def delete_document(doc_id, storage):
+    """Remove a document, all its versions and chunks, its stored files, and embeddings nothing else uses."""
+    doc = docstore.get_document(doc_id, with_versions=True)
+    if not doc:
+        return None
+    keys = [v[k] for v in doc["versions"] for k in ("original_key", "md_key", "json_key") if v.get(k)]
+    removed = docstore.delete_document(doc_id)
+    failed = 0
+    for key in keys:
+        try:
+            storage.delete(key)
+        except Exception:  # noqa: BLE001 - the rows are gone; an orphaned file is logged, not fatal
+            failed += 1
+            log.warning("Could not delete %s", key, exc_info=True)
+    out = {"versions": len(doc["versions"]), "files": len(keys) - failed, **removed}
+    log.info(json.dumps({"event": "document_deleted", "doc": doc_id, **out}))
+    return out
 
 
 # --------------------------------------------------------------------------

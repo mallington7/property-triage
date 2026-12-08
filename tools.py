@@ -222,7 +222,8 @@ def search_knowledge_base(ctx: ToolContext, query: str, top_k: int = 4, categori
     relevant = [h for h in hits if h["score"] >= threshold]
     out = {"query": query, "results": [
         {"source_id": h["id"], "title": h["title"], "section": h["heading"], "publisher": h["publisher"],
-         "category": h.get("category"), "score": h["score"], "text": h["text"]} for h in relevant]}
+         "category": h.get("category"), "version": h.get("version"), "score": h["score"], "text": h["text"]}
+        for h in relevant]}
     if categories or tags:
         out["filters"] = {"categories": categories, "tags": tags}
     if not relevant and (categories or tags):
