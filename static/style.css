@@ -223,3 +223,36 @@ ol.kb-hits li.irrelevant { opacity: .5; }
 .kb-doc summary { cursor: pointer; }
 .kb-chunk { margin: 10px 0 0 12px; }
 .tr-note::before { background: var(--info-text) !important; }
+
+/* Login, user menu ------------------------------------------------------ */
+.user-tag { font-size: 13px; color: var(--text); white-space: nowrap; }
+.logout { margin: 0; }
+.logout .btn { padding: 4px 10px; }
+.login { max-width: 420px; margin-top: 40px; }
+input[type="password"] {
+  width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; outline: 0;
+}
+
+/* Chat ------------------------------------------------------------------ */
+.chat-log { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; margin: 12px 0; }
+.msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
+.msg.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.msg.assistant { align-self: flex-start; background: var(--surface); }
+.msg.failed { border-color: var(--err-border); background: var(--err-bg); color: var(--err-text); }
+.msg.thinking { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.msg-cites { margin: 8px 0 0; padding-left: 20px; }
+.msg-cites blockquote { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.msg-notes { margin: 6px 0 0; padding-left: 18px; color: var(--warn-text); }
+.msg-meta { margin-top: 6px; }
+.cite { text-decoration: none; font-weight: 600; }
+.chat-form { margin-top: 0; }
+.chat-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.ask-layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start; }
+.ask-layout > .card { margin-bottom: 0; }
+.conv-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.conv-list li { position: relative; padding: 8px 28px 8px 10px; border-radius: 8px; display: flex; flex-direction: column; }
+.conv-list li.active, .conv-list li:hover { background: var(--surface-2); }
+.conv-list a { color: var(--text); text-decoration: none; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-list .del { position: absolute; right: 4px; top: 6px; padding: 0 6px; }
+@media (max-width: 760px) { .ask-layout { grid-template-columns: 1fr; } }

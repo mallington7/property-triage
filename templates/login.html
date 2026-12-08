@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<section class="card narrow login">
+  <h1>Log in</h1>
+  <p class="muted">Property Triage is for the lettings and surveying team. Ask an administrator for an account.</p>
+  {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" autocomplete="on">
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" required autofocus maxlength="64">
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+    </div>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+</section>
+{% endblock %}

@@ -229,3 +229,42 @@ class MockBedrock:
             "photos_relevant": not not_property,
             "confidence": 0.55 if len(self.desc) < 80 else 0.8,
         }
+
+
+class MockChatBedrock:
+    """Scripted chat model (TRIAGE_MODE=mock): search the knowledge base with the question, then answer
+    quoting the best passage. Tags in the question trigger failure paths:
+      [test:chat-error]     the model is throttled (reply fails, the user sees why)
+      [test:fake-citation]  cites a source_id that no search returned (citation removed + note)
+      [test:bad-quote]      alters the quote (citation removed + note)
+      [test:no-search]      answers without searching (note)
+    """
+
+    def converse(self, **kw):
+        messages = kw["messages"]
+        question = next(b["text"] for m in reversed(messages) if m["role"] == "user"
+                        for b in m["content"] if "text" in b)
+        tags = set(re.findall(r"\[test:([a-z-]+)\]", question.lower()))
+        if "chat-error" in tags:
+            raise _throttle()
+        results = MockBedrock._results(self, messages)
+        forced = kw["toolConfig"]["toolChoice"].get("tool", {}).get("name") == "answer"
+        if not results and not forced and "no-search" not in tags:
+            query = re.sub(r"\[test:[a-z-]+\]", "", question).strip()[:200] or "property"
+            return _response([_use("search_knowledge_base", {"query": query, "top_k": 3})], messages)
+        hits = [h for name, _, status, out in results if name == "search_knowledge_base" and status == "success"
+                for h in (out or {}).get("results", [])]
+        if not hits:
+            return _response([_use("answer", {"answer": "[MOCK] I could not find anything relevant in the "
+                                                         "knowledge base for that question.", "citations": []})],
+                             messages)
+        best = hits[0]
+        excerpt = re.split(r"(?<=[.!?])\s", best["text"].strip())[0][:400]
+        source_id = best["source_id"]
+        if "fake-citation" in tags:
+            source_id = "made-up-source-1"
+        if "bad-quote" in tags:
+            excerpt = "This sentence is not in the source at all, it was invented."
+        answer = f"[MOCK] According to {best['title']}: {excerpt} [{source_id}]"
+        return _response([_use("answer", {"answer": answer,
+                                          "citations": [{"source_id": source_id, "excerpt": excerpt}]})], messages)

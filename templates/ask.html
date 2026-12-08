@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Ask{% endblock %}
+{% block content %}
+<div class="ask-layout">
+  <aside class="card ask-list">
+    <div class="card-head">
+      <h2>Conversations</h2>
+      <button id="new-conv" class="btn" type="button">New</button>
+    </div>
+    <ul id="conv-list" class="conv-list"><li class="muted small">Loading…</li></ul>
+  </aside>
+  <section id="chat-root" class="card chat">
+    <h1>Ask the knowledge base</h1>
+    <p class="muted small">Questions about UK lettings rules, safety checks, defects and repair costs. Answers cite their sources; your conversations are private to you.</p>
+  </section>
+</div>
+{% endblock %}

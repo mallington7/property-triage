@@ -1,4 +1,9 @@
-"""SQLite persistence for submissions, photos and triage results.
+"""SQLite persistence for users, submissions, photos, triage results and conversations.
+
+Ownership: every submission and conversation has an owner_id. Functions that read or change them
+take an optional owner_id; when it is given, rows owned by someone else behave exactly like rows
+that do not exist (None / no-op), so the API answers 404 rather than revealing that the id exists.
+owner_id=None means unrestricted and is only used for admins (submissions) and background jobs.
 
 Single instance + one gunicorn worker, so SQLite on an EBS-backed Docker volume is enough
 (see DEPLOY.md). WAL mode lets the background triage thread write while pages read.
@@ -78,9 +83,45 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_sub_created ON submissions(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_sub_status ON submissions(status);
+            CREATE TABLE IF NOT EXISTS users (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                username        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash   TEXT NOT NULL,
+                role            TEXT NOT NULL DEFAULT 'user',   -- 'user' | 'admin' (reviewer: sees every submission)
+                created_at      TEXT NOT NULL,
+                last_login_at   TEXT
+            );
+            CREATE TABLE IF NOT EXISTS conversations (
+                id              TEXT PRIMARY KEY,
+                owner_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                submission_id   TEXT REFERENCES submissions(id) ON DELETE CASCADE,  -- NULL = general question
+                title           TEXT NOT NULL,
+                created_at      TEXT NOT NULL,
+                updated_at      TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_conv_owner ON conversations(owner_id, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS messages (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                role            TEXT NOT NULL,                  -- 'user' | 'assistant'
+                content         TEXT NOT NULL,
+                citations_json  TEXT NOT NULL DEFAULT '[]',
+                notes_json      TEXT NOT NULL DEFAULT '[]',     -- grounding notes (e.g. a citation dropped)
+                trace_json      TEXT,
+                status          TEXT NOT NULL DEFAULT 'ok',     -- 'ok' | 'failed'
+                model_id        TEXT,
+                input_tokens    INTEGER,
+                output_tokens   INTEGER,
+                latency_ms      INTEGER,
+                created_at      TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, id);
             """
         )
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(submissions)")}
+        if "owner_id" not in cols:  # migration: per-user ownership (final project, phase 1)
+            conn.execute("ALTER TABLE submissions ADD COLUMN owner_id INTEGER REFERENCES users(id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_owner ON submissions(owner_id, created_at DESC)")
         if "trace_json" not in cols:  # migration: agent trace (phase 2)
             conn.execute("ALTER TABLE submissions ADD COLUMN trace_json TEXT")
         for col in ("cache_read_tokens", "cache_write_tokens"):  # migration: prompt caching
@@ -97,13 +138,58 @@ def new_id():
     return uuid.uuid4().hex
 
 
-def create_submission(sid, data, photos):
+# --------------------------------------------------------------------------
+# Users
+# --------------------------------------------------------------------------
+ROLES = ("user", "admin")
+
+
+def get_user(user_id):
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_user_by_name(username):
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    return dict(row) if row else None
+
+
+def upsert_user(username, password_hash, role="user"):
+    """Create the user, or update their password hash and role. Returns the user id."""
+    if role not in ROLES:
+        raise ValueError(f"Unknown role {role}")
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, role = excluded.role",
+            (username, password_hash, role, now()),
+        )
+        return conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+
+
+def touch_login(user_id):
+    with connect() as conn:
+        conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now(), user_id))
+
+
+def claim_unowned_submissions(owner_id):
+    """Give submissions created before users existed to one owner. Returns how many moved."""
+    with connect() as conn:
+        return conn.execute("UPDATE submissions SET owner_id = ? WHERE owner_id IS NULL", (owner_id,)).rowcount
+
+
+# --------------------------------------------------------------------------
+# Submissions
+# --------------------------------------------------------------------------
+def create_submission(sid, data, photos, owner_id=None):
     ts = now()
     with connect() as conn:
         conn.execute(
-            "INSERT INTO submissions (id, created_at, updated_at, address, postcode, description, status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (sid, ts, ts, data.address, data.postcode, data.description, STATUS_PROCESSING),
+            "INSERT INTO submissions (id, created_at, updated_at, address, postcode, description, status, owner_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (sid, ts, ts, data.address, data.postcode, data.description, STATUS_PROCESSING, owner_id),
         )
         conn.executemany(
             "INSERT INTO photos (submission_id, idx, storage_key, content_type, width, height, bytes, original_name) "
@@ -114,9 +200,14 @@ def create_submission(sid, data, photos):
     return sid
 
 
-def get_submission(sid):
+def _owner_clause(owner_id, column="owner_id"):
+    return ("", []) if owner_id is None else (f" AND {column} = ?", [owner_id])
+
+
+def get_submission(sid, owner_id=None):
+    where, args = _owner_clause(owner_id)
     with connect() as conn:
-        row = conn.execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
+        row = conn.execute(f"SELECT * FROM submissions WHERE id = ?{where}", [sid, *args]).fetchone()
         if not row:
             return None
         photos = conn.execute(
@@ -131,16 +222,20 @@ def get_submission(sid):
     return sub
 
 
-def list_submissions(status=None, limit=200):
-    sql = ("SELECT s.id, s.created_at, s.address, s.postcode, s.status, s.decision, s.review_reasons, "
+def list_submissions(status=None, limit=200, owner_id=None):
+    sql = ("SELECT s.id, s.created_at, s.address, s.postcode, s.status, s.decision, s.review_reasons, s.owner_id, "
+           "(SELECT username FROM users u WHERE u.id = s.owner_id) AS owner, "
            "json_extract(s.result_json, '$.overall_condition') AS overall_condition, "
            "json_extract(s.result_json, '$.confidence') AS confidence, "
            "(SELECT COUNT(*) FROM photos p WHERE p.submission_id = s.id) AS photo_count "
-           "FROM submissions s")
+           "FROM submissions s WHERE 1 = 1")
     args = []
     if status:
-        sql += " WHERE s.status = ?"
+        sql += " AND s.status = ?"
         args.append(status)
+    if owner_id is not None:
+        sql += " AND s.owner_id = ?"
+        args.append(owner_id)
     sql += " ORDER BY s.created_at DESC LIMIT ?"
     args.append(limit)
     with connect() as conn:
@@ -153,12 +248,14 @@ def list_submissions(status=None, limit=200):
     return out
 
 
-def counts():
+def counts(owner_id=None):
+    where, args = _owner_clause(owner_id)
     with connect() as conn:
-        rows = conn.execute("SELECT status, COUNT(*) AS n FROM submissions GROUP BY status").fetchall()
+        rows = conn.execute(f"SELECT status, COUNT(*) AS n FROM submissions WHERE 1 = 1{where} GROUP BY status",
+                            args).fetchall()
         awaiting = conn.execute(
-            "SELECT COUNT(*) FROM submissions WHERE status = ? AND decision = 'pending'", (STATUS_NEEDS_REVIEW,)
-        ).fetchone()[0]
+            f"SELECT COUNT(*) FROM submissions WHERE status = ? AND decision = 'pending'{where}",
+            [STATUS_NEEDS_REVIEW, *args]).fetchone()[0]
     out = {r["status"]: r["n"] for r in rows}
     out["awaiting_review"] = awaiting  # needs review and nobody has decided yet
     return out
@@ -204,9 +301,88 @@ def save_decision(sid, decision, note):
         return cur.rowcount == 1
 
 
-def delete_submission(sid):
+def delete_submission(sid, owner_id=None):
+    """Delete a submission (photos and conversations cascade). Returns its photo storage keys, or None."""
+    where, args = _owner_clause(owner_id)
     with connect() as conn:
+        if not conn.execute(f"SELECT 1 FROM submissions WHERE id = ?{where}", [sid, *args]).fetchone():
+            return None
         keys = [r["storage_key"] for r in
                 conn.execute("SELECT storage_key FROM photos WHERE submission_id = ?", (sid,))]
-        cur = conn.execute("DELETE FROM submissions WHERE id = ?", (sid,))
-        return keys if cur.rowcount else None
+        conn.execute("DELETE FROM submissions WHERE id = ?", (sid,))
+        return keys
+
+
+# --------------------------------------------------------------------------
+# Conversations (chat). Strictly private: always filtered by owner, admins included.
+# --------------------------------------------------------------------------
+def create_conversation(owner_id, title, submission_id=None):
+    cid, ts = new_id(), now()
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO conversations (id, owner_id, submission_id, title, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)", (cid, owner_id, submission_id, title, ts, ts))
+    return get_conversation(cid, owner_id)
+
+
+def _conversation_row(conn, cid, owner_id):
+    row = conn.execute("SELECT * FROM conversations WHERE id = ? AND owner_id = ?", (cid, owner_id)).fetchone()
+    return dict(row) if row else None
+
+
+def get_conversation(cid, owner_id, with_messages=True):
+    with connect() as conn:
+        conv = _conversation_row(conn, cid, owner_id)
+        if not conv:
+            return None
+        if with_messages:
+            conv["messages"] = [_message(r) for r in conn.execute(
+                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY id", (cid,))]
+    return conv
+
+
+def list_conversations(owner_id, submission_id=None, limit=100):
+    sql = ("SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count "
+           "FROM conversations c WHERE c.owner_id = ?")
+    args = [owner_id]
+    if submission_id is not None:
+        sql += " AND c.submission_id = ?"
+        args.append(submission_id)
+    sql += " ORDER BY c.updated_at DESC LIMIT ?"
+    args.append(limit)
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(sql, args)]
+
+
+def add_message(cid, role, content, *, citations=None, notes=None, trace=None, status="ok", model_id=None,
+                input_tokens=None, output_tokens=None, latency_ms=None):
+    ts = now()
+    with connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO messages (conversation_id, role, content, citations_json, notes_json, trace_json, status, "
+            "model_id, input_tokens, output_tokens, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (cid, role, content, json.dumps(citations or []), json.dumps(notes or []),
+             json.dumps(trace) if trace is not None else None, status, model_id, input_tokens, output_tokens,
+             latency_ms, ts))
+        conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (ts, cid))
+        row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return _message(row)
+
+
+def rename_conversation(cid, owner_id, title):
+    with connect() as conn:
+        return conn.execute("UPDATE conversations SET title = ? WHERE id = ? AND owner_id = ?",
+                            (title, cid, owner_id)).rowcount == 1
+
+
+def delete_conversation(cid, owner_id):
+    with connect() as conn:
+        return conn.execute("DELETE FROM conversations WHERE id = ? AND owner_id = ?", (cid, owner_id)).rowcount == 1
+
+
+def _message(row):
+    m = dict(row)
+    m["citations"] = json.loads(m.pop("citations_json") or "[]")
+    m["notes"] = json.loads(m.pop("notes_json") or "[]")
+    m["trace"] = json.loads(m.pop("trace_json") or "null")
+    return m

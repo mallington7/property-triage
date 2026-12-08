@@ -128,16 +128,3 @@ def test_password_sources(monkeypatch):
     assert app_module._load_password(FakeSession()) == "param:/p"
     monkeypatch.setenv("APP_PASSWORD_SECRET_ARN", "arn:s")
     assert app_module._load_password(FakeSession()) == "secret:arn:s"
-
-
-def test_login_required_when_password_set(client, monkeypatch):
-    import base64
-    monkeypatch.setattr(app_module, "APP_PASSWORD", "s3cret")
-    assert client.get("/health").status_code == 200                       # health check stays open
-    r = client.get("/api/submissions")
-    assert r.status_code == 401 and "Basic" in r.headers["WWW-Authenticate"]
-    bad = base64.b64encode(b"triage:wrong").decode()
-    assert client.get("/api/submissions", headers={"Authorization": f"Basic {bad}"}).status_code == 401
-    good = base64.b64encode(b"triage:s3cret").decode()
-    assert client.get("/api/submissions", headers={"Authorization": f"Basic {good}"}).status_code == 200
-    assert client.get("/", headers={"Authorization": f"Basic {good}"}).status_code == 200

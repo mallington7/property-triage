@@ -23,9 +23,14 @@ function h(tag, attrs = {}, ...children) {
 async function api(path, opts = {}) {
   let res;
   try {
-    res = await fetch(path, opts);
+    // X-Requested-With: the server's CSRF guard for cookie logins (other sites cannot set it).
+    res = await fetch(path, { ...opts, headers: { "X-Requested-With": "fetch", ...(opts.headers || {}) } });
   } catch {
     throw Object.assign(new Error("Network error: could not reach the server."), { status: 0 });
+  }
+  if (res.status === 401) {               // session expired: back to the login page, then here again
+    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+    throw Object.assign(new Error("Login required."), { status: 401 });
   }
   if (res.status === 204) return null;
   let body = null;
@@ -173,6 +178,7 @@ function initResult() {
     try {
       const sub = await api(`/api/submissions/${sid}`);
       render(sub);
+      if (sub.status !== "processing") chatPanel($("#chat-root"), { submissionId: sid });
       if (sub.status === "processing") {
         polls += 1;
         timer = setTimeout(load, polls < 20 ? 1500 : 4000);
@@ -419,7 +425,8 @@ function initQueue() {
   async function load() {
     clearTimeout(timer);
     try {
-      const { items, counts } = await api(`/api/submissions${status ? `?status=${status}` : ""}`);
+      const { items, counts, scope } = await api(`/api/submissions${status ? `?status=${status}` : ""}`);
+      $("#owner-col").hidden = scope !== "all";
       const total = Object.entries(counts).filter(([k]) => k !== "awaiting_review").reduce((a, [, b]) => a + b, 0);
       document.querySelectorAll("#filters .filter").forEach((b) => {
         $(".count", b).textContent = b.dataset.status ? (counts[b.dataset.status] || 0) : total;
@@ -427,6 +434,7 @@ function initQueue() {
       body.replaceChildren(...(items.length ? items.map((s) => h("tr", { class: "clickable", tabindex: 0,
         onclick: () => (location.href = `/s/${s.id}`), onkeydown: (e) => e.key === "Enter" && (location.href = `/s/${s.id}`) },
         h("td", { class: "nowrap" }, fmtDate(s.created_at)),
+        scope === "all" ? h("td", {}, s.owner || "–") : null,
         h("td", {}, h("div", {}, s.address), s.review_reasons.length
           ? h("div", { class: "muted small" }, s.review_reasons[0] + (s.review_reasons.length > 1 ? ` (+${s.review_reasons.length - 1} more)` : "")) : null),
         h("td", {}, s.photo_count),
@@ -483,9 +491,150 @@ function initKnowledge() {
   })();
 }
 
+/* ------------------------------------------------------------------ */
+/* Chat (result page panel + Ask page)                                  */
+/* ------------------------------------------------------------------ */
+function chatPanel(root, { submissionId = null, conversationId = null, onChange = null } = {}) {
+  if (root.dataset.ready === "1" && !conversationId) return root._chat;
+  root.dataset.ready = "1";
+  root.hidden = false;
+  root.querySelectorAll(".chat-body").forEach((el) => el.remove());
+  const log = h("div", { class: "chat-log", "aria-live": "polite" });
+  const input = h("textarea", { rows: 2, maxlength: 2000, placeholder: submissionId
+    ? "e.g. Is the mould a landlord responsibility? What would the repairs cost?"
+    : "e.g. How often does a gas safety check have to be done?", "aria-label": "Your question" });
+  const send = h("button", { class: "btn primary", type: "submit" }, "Send");
+  const err = h("p", { class: "field-error" });
+  const form = h("form", { class: "chat-form" }, input, h("div", { class: "chat-actions" }, err, send));
+  root.append(h("div", { class: "chat-body" }, log, form));
+  let cid = conversationId;
+
+  function bubble(m) {
+    const cites = {};
+    (m.citations || []).forEach((c, i) => { cites[c.source_id] = i + 1; });
+    // Replace [source-id] markers with numbered links; everything stays textContent.
+    const parts = [];
+    const re = /\[([A-Za-z0-9_.:#-]+)\]/g;
+    let last = 0, mt;
+    while ((mt = re.exec(m.content))) {
+      parts.push(m.content.slice(last, mt.index));
+      parts.push(cites[mt[1]] ? h("a", { href: `#c-${m.id}-${cites[mt[1]]}`, class: "cite", title: mt[1] }, `[${cites[mt[1]]}]`) : mt[0]);
+      last = re.lastIndex;
+    }
+    parts.push(m.content.slice(last));
+    return h("div", { class: `msg ${m.role} ${m.status === "failed" ? "failed" : ""}` },
+      h("div", { class: "msg-text pre" }, parts),
+      m.citations && m.citations.length ? h("ol", { class: "msg-cites small" }, m.citations.map((c, i) =>
+        h("li", { id: `c-${m.id}-${i + 1}` }, h("span", { class: "chip" }, c.source_id), " ",
+          c.source_url && c.source_url.startsWith("http") ? h("a", { href: c.source_url, target: "_blank", rel: "noopener" }, c.title) : h("strong", {}, c.title),
+          c.section ? h("span", { class: "muted" }, ` — ${c.section}`) : null,
+          h("blockquote", {}, c.excerpt)))) : null,
+      m.notes && m.notes.length ? h("ul", { class: "msg-notes small" }, m.notes.map((n) => h("li", {}, n))) : null,
+      m.role === "assistant" ? h("div", { class: "msg-meta muted small" },
+        [m.status === "failed" ? "Failed" : null, m.latency_ms != null && `${(m.latency_ms / 1000).toFixed(1)} s`,
+          m.input_tokens != null && `${m.input_tokens} in / ${m.output_tokens} out tokens`,
+          m.trace ? `${m.trace.filter((t) => t.kind === "tool" && t.tool !== "answer").length} tool call(s)` : null]
+          .filter(Boolean).join(" · ")) : null);
+  }
+
+  function show(messages) {
+    log.replaceChildren(...(messages.length ? messages.map(bubble)
+      : [h("p", { class: "muted small" }, "No questions yet.")]));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function load() {
+    if (!cid && submissionId) {
+      const { items } = await api(`/api/conversations?submission_id=${encodeURIComponent(submissionId)}`);
+      if (items.length) cid = items[0].id;
+    }
+    if (cid) show((await api(`/api/conversations/${cid}`)).messages);
+    else show([]);
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const content = input.value.trim();
+    if (!content) return;
+    err.textContent = "";
+    send.disabled = input.disabled = true;
+    send.textContent = "Thinking…";
+    if (log.querySelector("p.muted")) log.replaceChildren();
+    const pending = h("div", { class: "msg user" }, h("div", { class: "msg-text pre" }, content));
+    const thinking = h("div", { class: "msg assistant thinking" }, h("span", { class: "spinner" }), " Searching the knowledge base…");
+    log.append(pending, thinking);
+    log.scrollTop = log.scrollHeight;
+    try {
+      if (!cid) {
+        const conv = await api("/api/conversations", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ submission_id: submissionId }) });
+        cid = conv.id;
+      }
+      const res = await api(`/api/conversations/${cid}/messages`, { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content }) });
+      pending.replaceWith(bubble(res.user_message));
+      thinking.replaceWith(bubble(res.assistant_message));
+      input.value = "";
+      if (onChange) onChange(cid);
+    } catch (ex) {
+      pending.remove(); thinking.remove();
+      err.textContent = ex.message;
+    } finally {
+      send.disabled = input.disabled = false;
+      send.textContent = "Send";
+      input.focus();
+      log.scrollTop = log.scrollHeight;
+    }
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+
+  load().catch((ex) => { log.replaceChildren(h("p", { class: "error-text" }, ex.message)); });
+  root._chat = { get id() { return cid; } };
+  return root._chat;
+}
+
+function initAsk() {
+  const list = $("#conv-list");
+  const root = $("#chat-root");
+  let current = new URLSearchParams(location.search).get("c");
+
+  async function refresh() {
+    try {
+      const { items } = await api("/api/conversations?submission_id=none");
+      list.replaceChildren(...(items.length ? items.map((c) => h("li", { class: c.id === current ? "active" : "" },
+        h("a", { href: `?c=${c.id}`, onclick: (e) => { e.preventDefault(); open(c.id); } }, c.title),
+        h("span", { class: "muted small" }, `${c.message_count} message(s) · ${fmtDate(c.updated_at)}`),
+        h("button", { class: "btn ghost small del", type: "button", title: "Delete conversation", "aria-label": `Delete ${c.title}`,
+          onclick: async () => {
+            if (!confirm(`Delete "${c.title}"? This cannot be undone.`)) return;
+            await api(`/api/conversations/${c.id}`, { method: "DELETE" });
+            if (c.id === current) open(null);
+            refresh();
+          } }, "×")))
+        : [h("li", { class: "muted small" }, "No conversations yet.")]));
+    } catch (ex) {
+      list.replaceChildren(h("li", { class: "error-text" }, ex.message));
+    }
+  }
+
+  function open(id) {
+    current = id;
+    history.replaceState(null, "", id ? `?c=${id}` : location.pathname);
+    root.dataset.ready = "";
+    chatPanel(root, { conversationId: id, onChange: (cid) => { current = cid; history.replaceState(null, "", `?c=${cid}`); refresh(); } });
+    refresh();
+  }
+
+  $("#new-conv").addEventListener("click", () => open(null));
+  open(current);
+}
+
 const page = document.body.dataset.page;
 if (page === "submit") initSubmit();
 if (page === "result") initResult();
 if (page === "queue") initQueue();
 if (page === "knowledge") initKnowledge();
-if (page !== "queue") refreshNavCount();
+if (page === "ask") initAsk();
+if (page !== "queue" && page !== "login") refreshNavCount();

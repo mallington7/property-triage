@@ -69,9 +69,10 @@ console. Skip any optional step your account doesn't allow; the app still works.
    yours). Set `S3_BUCKET`, `S3_PREFIX`, `KB_S3_PREFIX` and
    `LOG_GROUP` in `vm.env`; `vm-setup.sh` then syncs the knowledge docs to S3 and installs a daily
    SQLite backup to `s3://<bucket>/backups/` (systemd timer).
-   For the login password, use a Secrets Manager secret (`APP_PASSWORD_SECRET_ARN`) or a Parameter
-   Store SecureString (`APP_PASSWORD_SSM_PARAM`) if your account allows it, and grant the role
-   `secretsmanager:GetSecretValue` / `ssm:GetParameter` on just that item. Otherwise use `APP_PASSWORD`:
+   For the user list, use a Secrets Manager secret (`APP_USERS_SECRET_ARN`) or a Parameter
+   Store SecureString (`APP_USERS_SSM_PARAM`) if your account allows it, and grant the role
+   `secretsmanager:GetSecretValue` / `ssm:GetParameter` on just that item. Otherwise use `APP_USERS`
+   (and `APP_ADMINS` for reviewers):
    it then lives only in `/opt/triage/env` on the VM (root-only, mode 600) and in your git-ignored
    `dist/vm.env`.
 

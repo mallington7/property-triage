@@ -14,12 +14,23 @@
       </span>
       Property Triage
     </a>
+    {% if page != 'login' %}
     <nav>
       <a href="/" class="{{ 'active' if page == 'submit' }}">New submission</a>
       <a href="/queue" class="{{ 'active' if page == 'queue' }}">Review queue <span id="nav-review-count" class="count" title="Awaiting a reviewer decision" hidden></span></a>
+      <a href="/ask" class="{{ 'active' if page == 'ask' }}">Ask</a>
       <a href="/knowledge" class="{{ 'active' if page == 'knowledge' }}">Knowledge base</a>
     </nav>
+    {% endif %}
     <span class="model-tag" title="Model · region">{{ model_id }} · {{ region }}</span>
+    {% if current_user %}
+    <span class="user-tag" title="Signed in{{ ' (reviewer: sees every submission)' if current_user.role == 'admin' else '' }}">
+      {{ current_user.username }}{% if current_user.role == 'admin' %} <span class="badge">reviewer</span>{% endif %}
+    </span>
+    {% if not open_mode %}
+    <form method="post" action="/logout" class="logout"><button class="btn ghost" type="submit">Log out</button></form>
+    {% endif %}
+    {% endif %}
   </header>
   <main class="page">
     {% block content %}{% endblock %}

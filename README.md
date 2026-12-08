@@ -144,5 +144,13 @@ See [EVALUATION.md](EVALUATION.md) for the method, results, prompt history and k
 `AGENT_MAX_STEPS` (8), `EMBED_MODEL_ID` (amazon.titan-embed-text-v2:0), `KB_DOCS_DIR`, `MAX_TOKENS` (4096), `TEMPERATURE` (0.2),
 `DB_PATH` (`./data/triage.db`, `/data/triage.db` in Docker), `S3_BUCKET`, `S3_PREFIX` (uploads),
 `TRIAGE_MODE` (`mock`), `TRIAGE_WORKERS` (2), `LOG_LEVEL` (INFO), `PROMPT_CACHE` (on),
-`APP_PASSWORD`, `APP_PASSWORD_SECRET_ARN` or `APP_PASSWORD_SSM_PARAM` (enables login, user `APP_USER`=triage), `KB_S3_PREFIX`
-(load knowledge documents from S3).
+`KB_S3_PREFIX` (load knowledge documents from S3).
+
+Users and login (see `auth.py`): `APP_USERS` (`alice=pw;bob=pw`, or JSON), `APP_USERS_SECRET_ARN` or
+`APP_USERS_SSM_PARAM` (the same list from a managed secret), `APP_ADMINS` (reviewers who see every submission),
+`SECRET_KEY` (session signing; default: a random key kept on the data volume), `SESSION_HOURS` (12),
+`SESSION_COOKIE_SECURE` (set when served over HTTPS). The second project's single login
+(`APP_PASSWORD[_SECRET_ARN|_SSM_PARAM]`, user `APP_USER`=triage) still works and becomes an admin. With no users
+configured the app runs open as a built-in `local` admin (local development only).
+
+Chat: `CHAT_MAX_STEPS` (5), `CHAT_HISTORY_MESSAGES` (10), `CHAT_MAX_TOKENS` (2048).
