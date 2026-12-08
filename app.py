@@ -16,14 +16,18 @@ from urllib.parse import urlsplit
 
 import boto3
 from botocore.config import Config
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 import auth
 import chat
 import db
+import docstore
+import ingest
+import labeler
 import triage
+from extract import ExtractError, MAX_FILE_BYTES
 from kb import get_kb
 from photos import PhotoError, process_uploads
 from schemas import (MAX_ADDRESS_CHARS, MAX_DESCRIPTION_CHARS, MAX_PHOTO_BYTES, MAX_PHOTOS,
@@ -45,13 +49,17 @@ _bedrock = _session.client("bedrock-runtime", config=Config(
     read_timeout=120, retries={"max_attempts": 4, "mode": "adaptive"}))
 storage = make_storage(_session, DATA_DIR)
 _jobs = ThreadPoolExecutor(max_workers=int(os.environ.get("TRIAGE_WORKERS", "2")), thread_name_prefix="triage")
+# Ingestion runs one file at a time: keeps embedding calls under Bedrock limits and SQLite writes serial.
+_ingest_jobs = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ingest")
 
 db.init_db()
 
 # Build/load the knowledge-base index in the background so startup isn't blocked by embedding calls.
 def _warm_kb():
     try:
-        get_kb(_bedrock).ensure_index()
+        kb = get_kb(_bedrock)
+        kb.storage = storage
+        kb.ensure_index()
     except Exception:  # noqa: BLE001 - search retries lazily; the tool reports failures to the agent
         log.exception("Knowledge index build failed")
 
@@ -341,11 +349,177 @@ def knowledge_search():
     q = (request.args.get("q") or "").strip()
     if len(q) < 3:
         return jsonify(error="Type at least 3 characters."), 400
+    categories = [c for c in request.args.getlist("category") if c] or None
+    tags = [t for t in request.args.getlist("tag") if t] or None
+    unknown = [c for c in categories or [] if c not in labeler.CATEGORIES] + [t for t in tags or [] if t not in labeler.TAGS]
+    if unknown:
+        return jsonify(error=f"Unknown filter value(s): {', '.join(unknown)}."), 400
     kb = get_kb(_bedrock)
-    hits = kb.search(q[:500], top_k=6)
+    hits = kb.search(q[:500], top_k=6, categories=categories, tags=tags)
     for h in hits:
         h["relevant"] = h["score"] >= kb.embedder.min_score
-    return jsonify(query=q, results=hits, min_score=kb.embedder.min_score)
+    return jsonify(query=q, results=hits, min_score=kb.embedder.min_score,
+                   filters={"categories": categories, "tags": tags})
+
+
+# --------------------------------------------------------------------------
+# Knowledge documents: upload -> background ingestion (ingest.py); admins manage, everyone reads.
+# --------------------------------------------------------------------------
+def _require_admin():
+    if not _is_admin():
+        abort(403, "Only reviewers (admins) can change the knowledge base.")
+
+
+def _kb():
+    kb = get_kb(_bedrock)
+    kb.storage = storage
+    return kb
+
+
+def _start_ingest(version_id, data):
+    kb = _kb()
+    _ingest_jobs.submit(ingest.run, version_id, data, bedrock=_bedrock, model_id=triage.MODEL_ID,
+                        embedder=kb.embedder, storage=storage, kb=kb, mock=triage.MOCK)
+
+
+def _get_doc(doc_id, with_versions=True):
+    doc = docstore.get_document(doc_id, with_versions=with_versions)
+    if not doc:
+        abort(404, "Document not found.")
+    return doc
+
+
+@app.get("/api/documents")
+def list_documents():
+    return jsonify(documents=docstore.list_documents(), can_edit=_is_admin(),
+                   taxonomy={"categories": labeler.CATEGORIES, "tags": labeler.TAGS},
+                   max_mb=MAX_FILE_BYTES // (1024 * 1024))
+
+
+@app.post("/api/documents")
+def upload_document():
+    _require_admin()
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(error="Choose a file to upload.", fields={"file": "Required."}), 400
+    data = f.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        return jsonify(error=f"The file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.", fields={"file": "Too large."}), 413
+    if not data:
+        return jsonify(error="The file is empty.", fields={"file": "Empty file."}), 400
+    title = (request.form.get("title") or "").strip()[:200] or None
+    source_url = (request.form.get("source_url") or "").strip()[:500] or None
+    if source_url and not source_url.startswith(("http://", "https://")):
+        return jsonify(error="The source URL must start with http:// or https://.", fields={"source_url": "Invalid URL."}), 400
+    try:
+        doc_id, version_id, n, dup = ingest.create_upload(
+            f.filename, data, g.user["id"], storage, title=title,
+            publisher=(request.form.get("publisher") or "").strip()[:200] or None, source_url=source_url)
+    except ExtractError as exc:
+        return jsonify(error=str(exc), fields={"file": str(exc)}), 400
+    if dup:
+        return jsonify(duplicate=True, doc_id=doc_id, version=n, status=dup["status"],
+                       message=f"This exact file is already in the knowledge base as {doc_id} v{n}. Nothing was added."), 200
+    log.info('{"event": "document_uploaded", "doc": "%s", "version": %d, "bytes": %d}', doc_id, n, len(data))
+    _start_ingest(version_id, data)
+    return jsonify(doc_id=doc_id, version=n, status="queued"), 202
+
+
+@app.get("/api/documents/<doc_id>")
+def get_document(doc_id):
+    doc = _get_doc(doc_id)
+    current = next((v for v in doc["versions"] if v["version"] == doc["current_version"]), None)
+    doc["chunks"] = docstore.get_chunks(current["id"]) if current else []
+    for v in doc["versions"]:
+        for key in ("original_key", "md_key", "json_key"):
+            v[key.replace("_key", "_available")] = bool(v.pop(key))
+        v["uploaded_by"] = docstore.users_name(v["uploaded_by"])
+    return jsonify(doc)
+
+
+@app.patch("/api/documents/<doc_id>")
+def edit_document(doc_id):
+    """Correct labels and source details. Labels set here are 'manual' and survive re-ingestion."""
+    _require_admin()
+    doc = _get_doc(doc_id, with_versions=False)
+    body = request.get_json(silent=True) or {}
+    updates, fields = {}, {}
+    if "category" in body:
+        if body["category"] not in labeler.CATEGORIES:
+            fields["category"] = "Not a known category."
+        updates["category"] = body["category"]
+    if "tags" in body:
+        tags = body["tags"] if isinstance(body["tags"], list) else []
+        bad = [t for t in tags if t not in labeler.TAGS]
+        if bad or len(tags) > labeler.MAX_TAGS:
+            fields["tags"] = f"Unknown tag(s): {', '.join(map(str, bad))}." if bad else f"At most {labeler.MAX_TAGS} tags."
+        updates["tags"] = list(dict.fromkeys(tags))
+    for key, limit in (("publisher", 200), ("source_url", 500)):
+        if key in body:
+            updates[key] = (str(body[key] or "")).strip()[:limit] or None
+    if updates.get("source_url") and not updates["source_url"].startswith(("http://", "https://")):
+        fields["source_url"] = "Must start with http:// or https://."
+    if fields:
+        return jsonify(error="Please fix the highlighted fields.", fields=fields), 400
+    if not updates:
+        return jsonify(error="Nothing to change."), 400
+    if "category" in updates or "tags" in updates:
+        updates.update(label_source="manual", label_confidence=None)
+    docstore.update_document(doc_id, **updates)
+    if doc["current_version"]:
+        ingest.write_metadata(doc_id, doc["current_version"], storage)
+    _kb().reload()           # filters and citation details change at once; no re-embedding needed
+    log.info('{"event": "document_edited", "doc": "%s", "fields": %s}', doc_id, sorted(updates))
+    return get_document(doc_id)
+
+
+@app.post("/api/documents/<doc_id>/<action>")
+def archive_document(doc_id, action):
+    if action not in ("archive", "restore"):
+        abort(404)
+    _require_admin()
+    doc = _get_doc(doc_id, with_versions=False)
+    docstore.update_document(doc_id, archived=1 if action == "archive" else 0)
+    if doc["current_version"]:
+        ingest.write_metadata(doc_id, doc["current_version"], storage)
+    _kb().reload()
+    log.info('{"event": "document_%sd", "doc": "%s"}', action, doc_id)
+    return get_document(doc_id)
+
+
+@app.post("/api/documents/<doc_id>/versions/<int:n>/retry")
+def retry_document(doc_id, n):
+    _require_admin()
+    v = docstore.get_version(doc_id, n)
+    if not v:
+        abort(404, "Version not found.")
+    if v["status"] != "failed":
+        return jsonify(error="Only failed versions can be retried."), 409
+    try:
+        data = storage.get(v["original_key"])
+    except Exception:  # noqa: BLE001
+        return jsonify(error="The original file is no longer stored. Upload it again."), 410
+    docstore.update_version(v["id"], status="queued", error=None, finished_at=None)
+    _start_ingest(v["id"], data)
+    return jsonify(doc_id=doc_id, version=n, status="queued"), 202
+
+
+@app.get("/api/documents/<doc_id>/versions/<int:n>/<kind>")
+def document_file(doc_id, n, kind):
+    """The extracted Markdown, the JSON metadata or the original file of one version."""
+    v = docstore.get_version(doc_id, n)
+    key = {"markdown": "md_key", "metadata": "json_key", "original": "original_key"}.get(kind)
+    if not v or not key or not v.get(key):
+        abort(404, "File not found.")
+    data = storage.get(v[key])
+    if kind == "markdown":
+        return Response(data, mimetype="text/markdown; charset=utf-8")
+    if kind == "metadata":
+        return Response(data, mimetype="application/json")
+    from extract import CONTENT_TYPES
+    return Response(data, mimetype=CONTENT_TYPES.get(v["format"], "application/octet-stream"),
+                    headers={"Content-Disposition": f'attachment; filename="{v["filename"]}"',
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @app.delete("/api/submissions/<sid>")

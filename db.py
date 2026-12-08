@@ -116,6 +116,66 @@ def init_db():
                 created_at      TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, id);
+
+            -- Knowledge base (docstore.py / ingest.py). A document has versions; exactly one ready
+            -- version is current. Retrieval uses the current version of documents that are not archived.
+            CREATE TABLE IF NOT EXISTS documents (
+                id               TEXT PRIMARY KEY,               -- slug, also the prefix of chunk ids
+                title            TEXT NOT NULL,
+                publisher        TEXT,
+                source_url       TEXT,
+                category         TEXT NOT NULL DEFAULT 'other',
+                tags_json        TEXT NOT NULL DEFAULT '[]',
+                language         TEXT,
+                label_source     TEXT,                           -- ai | rules | file | manual | failed
+                label_confidence REAL,
+                current_version  INTEGER,
+                archived         INTEGER NOT NULL DEFAULT 0,
+                created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at       TEXT NOT NULL,
+                updated_at       TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS document_versions (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id           TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                version          INTEGER NOT NULL,
+                status           TEXT NOT NULL,   -- queued extracting labeling chunking embedding ready failed superseded
+                error            TEXT,
+                filename         TEXT NOT NULL,
+                format           TEXT,
+                size_bytes       INTEGER,
+                file_hash        TEXT NOT NULL,                  -- sha256 of the uploaded bytes
+                content_hash     TEXT,                           -- sha256 of the extracted Markdown
+                page_count       INTEGER,
+                original_key     TEXT,
+                md_key           TEXT,
+                json_key         TEXT,
+                uploaded_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                uploaded_at      TEXT NOT NULL,
+                finished_at      TEXT,
+                stats_json       TEXT NOT NULL DEFAULT '{}',
+                trace_json       TEXT NOT NULL DEFAULT '[]',
+                UNIQUE (doc_id, version)
+            );
+            CREATE INDEX IF NOT EXISTS idx_docver_hash ON document_versions(file_hash);
+            CREATE TABLE IF NOT EXISTS doc_chunks (
+                version_id       INTEGER NOT NULL REFERENCES document_versions(id) ON DELETE CASCADE,
+                n                INTEGER NOT NULL,
+                chunk_id         TEXT NOT NULL,                  -- "<doc_id>#<n>", what the model cites
+                heading          TEXT,
+                text             TEXT NOT NULL,
+                embed_hash       TEXT NOT NULL,                  -- sha256 of the embedding input
+                PRIMARY KEY (version_id, n)
+            );
+            CREATE TABLE IF NOT EXISTS embeddings (
+                embed_hash       TEXT NOT NULL,
+                model            TEXT NOT NULL,
+                vector           BLOB NOT NULL,
+                created_at       TEXT NOT NULL,
+                PRIMARY KEY (embed_hash, model)
+            );
+            DROP TABLE IF EXISTS kb_chunks;                      -- the second project's hand-built index
+            DROP TABLE IF EXISTS kb_meta;
             """
         )
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(submissions)")}
@@ -127,6 +187,10 @@ def init_db():
         for col in ("cache_read_tokens", "cache_write_tokens"):  # migration: prompt caching
             if col not in cols:
                 conn.execute(f"ALTER TABLE submissions ADD COLUMN {col} INTEGER")
+        conn.execute(
+            "UPDATE document_versions SET status = 'failed', error = ?, finished_at = ? "
+            "WHERE status IN ('queued', 'extracting', 'labeling', 'chunking', 'embedding')",
+            ("Ingestion was interrupted by a server restart. Retry it.", now()))
         # A restart kills in-flight background jobs: don't leave them spinning forever.
         conn.execute(
             "UPDATE submissions SET status = ?, error = ?, updated_at = ? WHERE status = ?",

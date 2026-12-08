@@ -1,16 +1,21 @@
-"""Knowledge base: documents -> chunks -> embeddings -> cosine search (RAG).
+"""Knowledge base: the search index over ingested documents (RAG retrieval).
 
-Documents are Markdown files in knowledge/docs with a small front-matter header (title, publisher,
-source_url). Each "## " section becomes one chunk with a stable id "<doc-slug>#<n>" that the model
-cites. Chunks are embedded with Amazon Titan Text Embeddings v2 and stored in SQLite (table
-kb_chunks); the index is rebuilt automatically when the documents or the embedding model change.
+Documents are ingested by ingest.py (upload or seed) into the document store (docstore.py): each
+document's current version is split into chunks with stable ids "<doc_id>#<n>" that the model
+cites, and each chunk's embedding is stored once per embedding input hash. This module loads the
+retrievable chunks (current version, not archived) and their vectors into one numpy matrix and
+ranks them by cosine similarity, optionally filtered by category and tags.
 
-Why not a vector database? ~40 chunks fit in memory as one numpy matrix and a dot product is
-instant. OpenSearch Serverless (the default Bedrock Knowledge Base store) has a high monthly floor.
+A fresh install has an empty store: ensure_index() then ingests the seed documents in
+knowledge/seed (PDF, DOCX and Markdown, generated from knowledge/docs by tools/make_kb_seed.py)
+through the same pipeline as uploads. With KB_S3_PREFIX + S3_BUCKET the seed files come from S3.
+
+Why not a vector database? A few hundred chunks fit in memory as one matrix and a dot product is
+instant; OpenSearch Serverless (the default Bedrock Knowledge Base store) has a high monthly floor.
 
 In mock mode (TRIAGE_MODE=mock) a local hashing embedder is used so search works without AWS.
 
-CLI:  python kb.py build      (re)build the index
+CLI:  python kb.py build      load the index (seeding an empty store)
       python kb.py search "black mould in bedroom"
 """
 import hashlib
@@ -24,6 +29,9 @@ import threading
 import numpy as np
 
 import db
+import docstore
+import ingest
+from extract import FORMATS
 
 log = logging.getLogger("kb")
 
@@ -31,91 +39,33 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS_DIR = os.environ.get("KB_DOCS_DIR", os.path.join(HERE, "knowledge", "docs"))
 EMBED_MODEL_ID = os.environ.get("EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0")
 EMBED_DIM = 512
-MAX_CHUNK_CHARS = 1200
 
 
-# --------------------------------------------------------------------------
-# Documents and chunking
-# --------------------------------------------------------------------------
-def _parse(path):
-    raw = open(path, encoding="utf-8").read()
-    meta, body = {}, raw
-    m = re.match(r"^---\n(.*?)\n---\n(.*)$", raw, re.S)
-    if m:
-        body = m.group(2)
-        for line in m.group(1).splitlines():
-            if ":" in line:
-                k, v = line.split(":", 1)
-                meta[k.strip()] = v.strip()
-    return meta, body
-
-
-def load_chunks(docs_dir=DOCS_DIR):
-    chunks = []
-    for name in sorted(os.listdir(docs_dir)):
-        if not name.endswith(".md"):
-            continue
-        slug = name[:-3]
-        meta, body = _parse(os.path.join(docs_dir, name))
-        sections = re.split(r"^## +", body, flags=re.M)
-        n = 0
-        for sec in sections:
-            sec = sec.strip()
-            if not sec:
-                continue
-            heading, _, text = sec.partition("\n")
-            text = " ".join(text.split())
-            # Long sections are split on sentence boundaries so each chunk stays focused.
-            parts, cur = [], ""
-            for sentence in re.split(r"(?<=[.;])\s+", text):
-                if cur and len(cur) + len(sentence) > MAX_CHUNK_CHARS:
-                    parts.append(cur)
-                    cur = ""
-                cur = f"{cur} {sentence}".strip()
-            if cur:
-                parts.append(cur)
-            for part in parts:
-                n += 1
-                chunks.append({
-                    "id": f"{slug}#{n}", "doc": slug, "title": meta.get("title", slug),
-                    "publisher": meta.get("publisher", ""), "source_url": meta.get("source_url", ""),
-                    "heading": heading.strip(), "text": part,
-                })
-    return chunks
-
-
-def docs_dir():
-    """Where the documents come from: S3 (KB_S3_PREFIX + S3_BUCKET) or the copies bundled in the image.
-
-    On AWS the documents live in s3://<bucket>/knowledge/docs/ so they can be updated without a new
-    image; they are synced to a local folder before indexing. If S3 fails, the bundled copies are used.
-    """
+def seed_dir():
+    """Where seed documents come from: S3 (KB_S3_PREFIX + S3_BUCKET) or the copies bundled in the image."""
+    bundled = ingest.SEED_DIR if os.path.isdir(ingest.SEED_DIR) else DOCS_DIR
     prefix, bucket = os.environ.get("KB_S3_PREFIX"), os.environ.get("S3_BUCKET")
     if not (prefix and bucket):
-        return DOCS_DIR
-    target = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "kb-docs")
+        return bundled
+    target = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "kb-seed")
     try:
         import boto3
         s3 = boto3.client("s3", region_name=os.environ.get("AWS_REGION", "us-east-1"))
         keys = [o["Key"] for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix.rstrip("/") + "/")
-                for o in page.get("Contents", []) if o["Key"].endswith(".md")]
+                for o in page.get("Contents", []) if os.path.splitext(o["Key"])[1].lower() in FORMATS]
         if not keys:
-            log.warning("No knowledge documents under s3://%s/%s; using bundled copies", bucket, prefix)
-            return DOCS_DIR
+            log.warning("No seed documents under s3://%s/%s; using bundled copies", bucket, prefix)
+            return bundled
         os.makedirs(target, exist_ok=True)
         for old in os.listdir(target):
             os.remove(os.path.join(target, old))
         for key in keys:
             s3.download_file(bucket, key, os.path.join(target, os.path.basename(key)))
-        log.info("Synced %d knowledge documents from s3://%s/%s", len(keys), bucket, prefix)
+        log.info("Synced %d seed documents from s3://%s/%s", len(keys), bucket, prefix)
         return target
     except Exception:  # noqa: BLE001 - never block the app on this; bundled docs are a safe fallback
-        log.exception("Could not sync knowledge documents from S3; using bundled copies")
-        return DOCS_DIR
-
-
-def _embed_input(chunk):
-    return f"{chunk['title']} - {chunk['heading']}\n{chunk['text']}"
+        log.exception("Could not sync seed documents from S3; using bundled copies")
+        return bundled
 
 
 # --------------------------------------------------------------------------
@@ -158,63 +108,74 @@ def make_embedder(bedrock):
 
 
 # --------------------------------------------------------------------------
-# Index (SQLite) + search
+# Index + search
 # --------------------------------------------------------------------------
-def _init_tables(conn):
-    conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS kb_chunks (
-            id TEXT PRIMARY KEY, doc TEXT NOT NULL, title TEXT NOT NULL, publisher TEXT,
-            source_url TEXT, heading TEXT, text TEXT NOT NULL, embedding BLOB NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS kb_meta (key TEXT PRIMARY KEY, value TEXT);
-        """
-    )
-
-
 class KnowledgeBase:
-    def __init__(self, embedder):
+    def __init__(self, embedder, bedrock=None):
         self.embedder = embedder
+        self.bedrock = bedrock
+        self.storage = None          # set by the app (local disk or S3); defaults to local disk
         self.chunks = []
         self.matrix = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     @property
     def ready(self):
         return self.matrix is not None
 
-    def ensure_index(self, force=False):
-        """Load the index, rebuilding it if the documents or embedder changed. Thread-safe."""
-        with self._lock:
-            chunks = load_chunks(docs_dir())
-            fingerprint = hashlib.sha256(
-                (self.embedder.name + json.dumps(chunks, sort_keys=True)).encode()).hexdigest()
-            with db.connect() as conn:
-                _init_tables(conn)
-                row = conn.execute("SELECT value FROM kb_meta WHERE key = 'fingerprint'").fetchone()
-                if force or not row or row["value"] != fingerprint:
-                    log.info("Building knowledge index: %d chunks with %s", len(chunks), self.embedder.name)
-                    vectors = [self.embedder.embed(_embed_input(c)) for c in chunks]
-                    conn.execute("DELETE FROM kb_chunks")
-                    conn.executemany(
-                        "INSERT INTO kb_chunks (id, doc, title, publisher, source_url, heading, text, embedding) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        [(c["id"], c["doc"], c["title"], c["publisher"], c["source_url"], c["heading"], c["text"],
-                          v.astype(np.float32).tobytes()) for c, v in zip(chunks, vectors)])
-                    conn.execute("INSERT OR REPLACE INTO kb_meta (key, value) VALUES ('fingerprint', ?)", (fingerprint,))
-                    conn.execute("INSERT OR REPLACE INTO kb_meta (key, value) VALUES ('embedder', ?)", (self.embedder.name,))
-                rows = conn.execute("SELECT * FROM kb_chunks ORDER BY doc, id").fetchall()
-            self.chunks = [{k: r[k] for k in r.keys() if k != "embedding"} for r in rows]
-            self.matrix = np.vstack([np.frombuffer(r["embedding"], dtype=np.float32) for r in rows]) if rows else None
-            log.info("Knowledge index ready: %d chunks", len(self.chunks))
+    def _storage(self):
+        if self.storage is None:
+            from storage import LocalStorage
+            self.storage = LocalStorage(os.path.dirname(os.path.abspath(db.DB_PATH)))
+        return self.storage
 
-    def search(self, query, top_k=4):
+    def ensure_index(self, force=False):
+        """Load the index; on an empty store, ingest the seed documents first. Thread-safe."""
+        with self._lock:
+            if docstore.count_documents() == 0:
+                import triage
+                log.info("Knowledge store is empty: ingesting seed documents")
+                ingest.seed(bedrock=self.bedrock, model_id=triage.MODEL_ID, embedder=self.embedder,
+                            storage=self._storage(), mock=triage.MOCK, seed_dir=seed_dir())
+            if force or not self.ready:
+                self.reload()
+
+    def reload(self):
+        """Rebuild the in-memory matrix from the store (after an ingestion, archive or label change)."""
+        with self._lock:
+            rows = docstore.retrievable_chunks(self.embedder.name)
+            missing = [(r["embed_hash"], ingest.embed_input(r["title"], r["heading"], r["text"]))
+                       for r in rows if r["vector"] is None]
+            if missing:      # e.g. the embedding model changed: embed once, then reuse
+                new, _ = ingest.embed_missing(missing, self.embedder)
+                log.info("Embedded %d chunk(s) missing for %s", new, self.embedder.name)
+                rows = docstore.retrievable_chunks(self.embedder.name)
+            self.chunks = [{k: r[k] for k in ("id", "doc", "title", "publisher", "source_url", "heading", "text",
+                                              "category", "tags", "version")} for r in rows]
+            self.matrix = (np.vstack([np.frombuffer(r["vector"], dtype=np.float32) for r in rows])
+                           if rows else np.zeros((0, EMBED_DIM), dtype=np.float32))
+            log.info("Knowledge index ready: %d chunks from %d documents", len(self.chunks),
+                     len({c["doc"] for c in self.chunks}))
+
+    def search(self, query, top_k=4, categories=None, tags=None):
+        """Top-k chunks by cosine similarity. categories: any of; tags: at least one of."""
         if not self.ready:
             self.ensure_index()
-        q = self.embedder.embed(query)
-        scores = self.matrix @ q
+        with self._lock:
+            chunks, matrix = self.chunks, self.matrix
+        if not chunks:
+            return []
+        keep = np.ones(len(chunks), dtype=bool)
+        if categories:
+            keep &= np.array([c["category"] in categories for c in chunks])
+        if tags:
+            keep &= np.array([bool(set(c["tags"]) & set(tags)) for c in chunks])
+        idx = np.flatnonzero(keep)
+        if not len(idx):
+            return []
+        scores = matrix[idx] @ self.embedder.embed(query)
         order = np.argsort(-scores)[:top_k]
-        return [{**self.chunks[i], "score": round(float(scores[i]), 3)} for i in order]
+        return [{**chunks[idx[i]], "score": round(float(scores[i]), 3)} for i in order]
 
     def get(self, chunk_id):
         return next((c for c in self.chunks if c["id"] == chunk_id), None)
@@ -223,7 +184,8 @@ class KnowledgeBase:
         docs = {}
         for c in self.chunks:
             d = docs.setdefault(c["doc"], {"doc": c["doc"], "title": c["title"], "publisher": c["publisher"],
-                                           "source_url": c["source_url"], "chunks": []})
+                                           "source_url": c["source_url"], "category": c["category"],
+                                           "tags": c["tags"], "version": c["version"], "chunks": []})
             d["chunks"].append({"id": c["id"], "heading": c["heading"], "text": c["text"]})
         return list(docs.values())
 
@@ -238,7 +200,12 @@ def get_kb(bedrock):
     with _kb_guard:
         embedder = make_embedder(bedrock)
         if _kb is None or _kb.embedder.name != embedder.name:
-            _kb = KnowledgeBase(embedder)
+            previous = _kb
+            _kb = KnowledgeBase(embedder, bedrock)
+            if previous is not None:
+                _kb.storage = previous.storage
+        elif _kb.bedrock is None:
+            _kb.bedrock = bedrock
         return _kb
 
 
@@ -251,6 +218,6 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["search"]:
         kb.ensure_index()
         for hit in kb.search(" ".join(sys.argv[2:]), top_k=5):
-            print(f"{hit['score']:.3f}  {hit['id']:<28} {hit['heading']}")
+            print(f"{hit['score']:.3f}  {hit['id']:<28} {hit['category']:<18} {hit['heading']}")
     else:
         print(__doc__)

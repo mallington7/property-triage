@@ -3,16 +3,52 @@
 {% block content %}
 <section class="card">
   <h1>Knowledge base</h1>
-  <p class="muted">The documents the triage agent searches (retrieval-augmented generation). Each section is one passage with an id the agent cites. Try a search to see what the agent would retrieve.</p>
+  <p class="muted">The documents the triage agent and the chat search (retrieval-augmented generation). Uploaded files are converted to Markdown, labelled, split into passages and embedded. Try a search to see what the agent would retrieve.</p>
   <form id="kb-search" class="kb-search">
     <input id="kb-q" type="text" placeholder="e.g. black mould on a bedroom wall" aria-label="Search the knowledge base">
+    <select id="kb-cat" aria-label="Category filter"><option value="">Any category</option></select>
+    <select id="kb-tag" aria-label="Tag filter"><option value="">Any tag</option></select>
     <button class="btn primary" type="submit">Search</button>
   </form>
   <div id="kb-results"></div>
 </section>
-<section class="card">
-  <h2>Documents</h2>
-  <p id="kb-meta" class="muted small"></p>
-  <div id="kb-docs" class="kb-docs"><p class="muted">Loading…</p></div>
+
+<section class="card" id="kb-upload-card" hidden>
+  <h2>Add a document</h2>
+  <form id="kb-upload" class="kb-upload">
+    <div class="field">
+      <label for="kb-file">File <span class="opt">PDF, DOCX, Markdown or text, up to <span id="kb-max">10</span> MB</span></label>
+      <input id="kb-file" name="file" type="file" accept=".pdf,.docx,.md,.markdown,.txt" required>
+      <p class="field-error" data-for="file"></p>
+    </div>
+    <div class="grid-2 tight">
+      <div class="field">
+        <label for="kb-title">Title <span class="opt">optional, read from the file if blank</span></label>
+        <input id="kb-title" name="title" type="text" maxlength="200">
+      </div>
+      <div class="field">
+        <label for="kb-url">Source URL <span class="opt">optional</span></label>
+        <input id="kb-url" name="source_url" type="text" maxlength="500" placeholder="https://...">
+        <p class="field-error" data-for="source_url"></p>
+      </div>
+    </div>
+    <button class="btn primary" type="submit">Upload</button>
+    <span id="kb-upload-msg" class="small"></span>
+  </form>
 </section>
+
+<section class="card wide">
+  <div class="card-head">
+    <h2>Documents</h2>
+    <span id="kb-meta" class="muted small"></span>
+  </div>
+  <div class="table-wrap">
+    <table class="queue docs">
+      <thead><tr><th>Document</th><th>Category</th><th>Tags</th><th>Status</th><th>Version</th><th>Passages</th><th></th></tr></thead>
+      <tbody id="kb-docs"><tr><td colspan="7" class="muted center">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="kb-detail" hidden></section>
 {% endblock %}

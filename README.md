@@ -154,3 +154,8 @@ Users and login (see `auth.py`): `APP_USERS` (`alice=pw;bob=pw`, or JSON), `APP_
 configured the app runs open as a built-in `local` admin (local development only).
 
 Chat: `CHAT_MAX_STEPS` (5), `CHAT_HISTORY_MESSAGES` (10), `CHAT_MAX_TOKENS` (2048).
+
+Knowledge base: documents are uploaded on the Knowledge page (admins) and ingested in the background
+(`ingest.py`: extract -> label -> chunk -> embed). A fresh database ingests `knowledge/seed` (PDF, DOCX and
+Markdown generated from `knowledge/docs` by `tools/make_kb_seed.py`). `KB_SEED_DIR` overrides the seed folder;
+with `KB_S3_PREFIX` + `S3_BUCKET` the seed files come from S3.

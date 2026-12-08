@@ -456,39 +456,177 @@ function initQueue() {
 /* ------------------------------------------------------------------ */
 /* Knowledge page                                                       */
 /* ------------------------------------------------------------------ */
+const DOC_STATUS = { queued: "Queued", extracting: "Extracting text", labeling: "Labelling", chunking: "Chunking",
+  embedding: "Embedding", ready: "Ready", failed: "Failed", archived: "Archived", superseded: "Superseded" };
+const DOC_BADGE = { ready: "status-ready", failed: "status-failed", archived: "", superseded: "" };
+function docBadge(st) { return h("span", { class: `badge ${DOC_BADGE[st] ?? "status-processing"}` }, DOC_STATUS[st] || st); }
+
 function initKnowledge() {
   const results = $("#kb-results");
+  const tbody = $("#kb-docs");
+  const detail = $("#kb-detail");
+  let taxonomy = { categories: {}, tags: {} };
+  let canEdit = false;
+  let openDoc = null;
+  let timer = null;
+  const catLabel = (c) => humanise(c);
+
   $("#kb-search").addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = $("#kb-q").value.trim();
+    const params = new URLSearchParams({ q });
+    if ($("#kb-cat").value) params.append("category", $("#kb-cat").value);
+    if ($("#kb-tag").value) params.append("tag", $("#kb-tag").value);
     results.replaceChildren(h("p", { class: "muted" }, "Searching…"));
     try {
-      const res = await api(`/api/knowledge/search?q=${encodeURIComponent(q)}`);
+      const res = await api(`/api/knowledge/search?${params}`);
       results.replaceChildren(
         h("p", { class: "muted small" }, `Passages scoring below ${res.min_score} count as not relevant and are not given to the agent.`),
-        h("ol", { class: "kb-hits" }, res.results.map((r) => h("li", { class: r.relevant ? "" : "irrelevant" },
+        res.results.length ? h("ol", { class: "kb-hits" }, res.results.map((r) => h("li", { class: r.relevant ? "" : "irrelevant" },
           h("div", {}, h("span", { class: `badge ${r.relevant ? "status-ready" : ""}` }, r.score.toFixed(2)), " ",
-            h("span", { class: "chip" }, r.id), " ", h("strong", {}, r.title), h("span", { class: "muted" }, ` — ${r.heading}`)),
-          h("p", { class: "small" }, r.text)))));
+            h("span", { class: "chip" }, r.id), " ", h("strong", {}, r.title), h("span", { class: "muted" }, ` — ${r.heading}`),
+            " ", h("span", { class: "badge" }, catLabel(r.category))),
+          h("p", { class: "small" }, r.text))))
+          : h("p", { class: "muted" }, "No documents match these filters."));
     } catch (err) {
       results.replaceChildren(h("p", { class: "error-text" }, err.message));
     }
   });
 
-  (async () => {
+  const form = $("#kb-upload");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("#kb-upload-msg");
+    form.querySelectorAll(".field-error").forEach((el) => { el.textContent = ""; });
+    const btn = form.querySelector("button");
+    btn.disabled = true;
+    msg.className = "small muted";
+    msg.textContent = "Uploading…";
     try {
-      const res = await api("/api/knowledge");
-      const n = res.documents.reduce((a, d) => a + d.chunks.length, 0);
-      $("#kb-meta").textContent = `${res.documents.length} documents · ${n} passages · embeddings: ${res.embedder}`;
-      $("#kb-docs").replaceChildren(...res.documents.map((d) => h("details", { class: "kb-doc" },
-        h("summary", {}, h("strong", {}, d.title), h("span", { class: "muted small" }, ` · ${d.publisher} · ${d.chunks.length} passages`)),
-        d.source_url.startsWith("http") ? h("p", { class: "small" }, h("a", { href: d.source_url, target: "_blank", rel: "noopener" }, d.source_url)) : null,
-        d.chunks.map((c) => h("div", { class: "kb-chunk" }, h("span", { class: "chip" }, c.id), " ", h("strong", {}, c.heading),
-          h("p", { class: "small" }, c.text))))));
+      const res = await api("/api/documents", { method: "POST", body: new FormData(form) });
+      msg.className = res.duplicate ? "small warn" : "small";
+      msg.textContent = res.duplicate ? res.message : `Uploaded as ${res.doc_id} v${res.version}. Processing…`;
+      if (!res.duplicate) form.reset();
+      openDoc = res.doc_id;
+      load();
     } catch (err) {
-      $("#kb-docs").replaceChildren(h("p", { class: "error-text" }, err.message));
+      msg.className = "small error-text";
+      msg.textContent = err.message;
+      for (const [k, v] of Object.entries(err.fields || {})) {
+        const el = form.querySelector(`.field-error[data-for="${k}"]`);
+        if (el) el.textContent = v;
+      }
+    } finally {
+      btn.disabled = false;
     }
-  })();
+  });
+
+  async function load() {
+    clearTimeout(timer);
+    try {
+      const res = await api("/api/documents");
+      taxonomy = res.taxonomy;
+      canEdit = res.can_edit;
+      $("#kb-upload-card").hidden = !canEdit;
+      $("#kb-max").textContent = res.max_mb;
+      if ($("#kb-cat").options.length === 1) {
+        Object.keys(taxonomy.categories).forEach((c) => $("#kb-cat").append(h("option", { value: c }, catLabel(c))));
+        Object.keys(taxonomy.tags).forEach((t) => $("#kb-tag").append(h("option", { value: t }, humanise(t))));
+      }
+      const docs = res.documents;
+      const n = docs.filter((d) => d.status === "ready").reduce((a, d) => a + d.chunk_count, 0);
+      $("#kb-meta").textContent = `${docs.length} documents · ${n} searchable passages`;
+      tbody.replaceChildren(...(docs.length ? docs.map(row) : [h("tr", {}, h("td", { colspan: 7, class: "muted center" }, "No documents yet."))]));
+      if (docs.some((d) => ["queued", "extracting", "labeling", "chunking", "embedding"].includes(d.status))) timer = setTimeout(load, 1500);
+      if (openDoc) showDetail(openDoc);
+    } catch (err) {
+      tbody.replaceChildren(h("tr", {}, h("td", { colspan: 7, class: "error-text center" }, err.message)));
+    }
+  }
+
+  function row(d) {
+    return h("tr", { class: `clickable ${d.id === openDoc ? "selected" : ""}`, tabindex: 0,
+      onclick: () => { openDoc = d.id; showDetail(d.id); tbody.querySelectorAll("tr").forEach((r) => r.classList.remove("selected")); },
+      onkeydown: (e) => e.key === "Enter" && showDetail(d.id) },
+      h("td", {}, h("div", {}, h("strong", {}, d.title || d.id)),
+        h("div", { class: "muted small" }, [d.publisher, d.latest_format && d.latest_format.toUpperCase()].filter(Boolean).join(" · "))),
+      h("td", {}, h("span", { class: "badge" }, catLabel(d.category)), d.label_source === "manual" ? h("span", { class: "muted small", title: "Set by a person" }, " ✎") : null),
+      h("td", { class: "small" }, d.tags.map((t) => h("span", { class: "chip" }, t)), d.tags.length ? null : "–"),
+      h("td", {}, docBadge(d.status), d.status === "failed" ? h("div", { class: "small error-text" }, d.latest_error) : null),
+      h("td", {}, d.current_version ? `v${d.current_version}` : "–",
+        d.latest_version !== d.current_version ? h("span", { class: "muted small" }, ` (v${d.latest_version} ${DOC_STATUS[d.latest_status] || d.latest_status})`) : null),
+      h("td", {}, d.chunk_count),
+      h("td", { class: "muted small nowrap" }, fmtDate(d.updated_at)));
+  }
+
+  async function showDetail(id) {
+    let d;
+    try { d = await api(`/api/documents/${encodeURIComponent(id)}`); } catch (err) {
+      detail.hidden = false; detail.replaceChildren(h("p", { class: "error-text" }, err.message)); return;
+    }
+    detail.hidden = false;
+    const editor = canEdit ? labelEditor(d) : null;
+    detail.replaceChildren(...[
+      h("div", { class: "card-head" },
+        h("div", {}, h("h2", {}, d.title), h("p", { class: "muted small" },
+          h("span", { class: "chip" }, d.id), " ", d.publisher || "", d.source_url && d.source_url.startsWith("http")
+            ? [" · ", h("a", { href: d.source_url, target: "_blank", rel: "noopener" }, "source")] : null)),
+        canEdit ? h("div", { class: "actions" },
+          h("button", { class: "btn", type: "button", onclick: () => act(d.id, d.archived ? "restore" : "archive") }, d.archived ? "Restore" : "Archive")) : null),
+      d.archived ? h("div", { class: "alert warn" }, "Archived: kept, but not searched by the agent or the chat.") : null,
+      h("dl", { class: "kv" },
+        h("dt", {}, "Category"), h("dd", {}, catLabel(d.category)),
+        h("dt", {}, "Tags"), h("dd", {}, d.tags.length ? d.tags.join(", ") : "–"),
+        h("dt", {}, "Labelled by"), h("dd", {}, { ai: "AI model", rules: "keyword rules (mock mode)", manual: "a person", failed: "AI failed: defaults used", file: "the file" }[d.label_source] || "–",
+          d.label_confidence != null ? ` (confidence ${pct(d.label_confidence)})` : ""),
+        h("dt", {}, "Language"), h("dd", {}, d.language || "–")),
+      editor,
+      h("h3", { class: "mt" }, "Versions"),
+      h("table", { class: "queue small" }, h("thead", {}, h("tr", {}, ["Version", "File", "Status", "Passages", "Embeddings", "Uploaded", "Files"].map((t) => h("th", {}, t)))),
+        h("tbody", {}, d.versions.map((v) => h("tr", {},
+          h("td", {}, `v${v.version}`),
+          h("td", {}, v.filename, v.page_count ? h("span", { class: "muted" }, ` · ${v.page_count} page(s)`) : null),
+          h("td", {}, docBadge(v.status), v.error ? h("div", { class: "error-text" }, v.error) : null,
+            canEdit && v.status === "failed" ? h("button", { class: "btn small", type: "button", onclick: () => retry(d.id, v.version) }, "Retry") : null),
+          h("td", {}, v.stats.chunks ?? "–"),
+          h("td", {}, v.stats.chunks != null ? `${v.stats.new_embeddings} new · ${v.stats.reused_embeddings} reused` : "–"),
+          h("td", { class: "nowrap" }, fmtDate(v.uploaded_at), v.uploaded_by ? h("div", { class: "muted" }, v.uploaded_by) : null),
+          h("td", { class: "nowrap" }, [["markdown", ".md", v.md_available], ["metadata", ".json", v.json_available], ["original", "original", v.original_available]]
+            .filter(([, , ok]) => ok).map(([k, label]) => h("a", { href: `/api/documents/${encodeURIComponent(d.id)}/versions/${v.version}/${k}`, target: "_blank", rel: "noopener", class: "filelink" }, label))))))),
+      h("details", { class: "mt" }, h("summary", {}, `Passages in the current version (${d.chunks.length})`),
+        d.chunks.map((c) => h("div", { class: "kb-chunk" }, h("span", { class: "chip" }, c.chunk_id), " ", h("strong", {}, c.heading), h("p", { class: "small" }, c.text))))]
+      .filter(Boolean));   // replaceChildren would print null; h() skips it
+  }
+
+  function labelEditor(d) {
+    const cat = h("select", { "aria-label": "Category" }, Object.entries(taxonomy.categories).map(([k, desc]) =>
+      h("option", { value: k, title: desc, selected: k === d.category }, catLabel(k))));
+    const boxes = Object.entries(taxonomy.tags).map(([k, desc]) => h("label", { class: "tagbox", title: desc },
+      h("input", { type: "checkbox", value: k, checked: d.tags.includes(k) }), " ", humanise(k)));
+    const msg = h("span", { class: "small" });
+    return h("details", { class: "label-editor" }, h("summary", {}, "Correct the labels"),
+      h("div", { class: "field" }, h("label", {}, "Category"), cat),
+      h("div", { class: "field" }, h("label", {}, "Tags (up to 6)"), h("div", { class: "tagboxes" }, boxes)),
+      h("button", { class: "btn primary", type: "button", onclick: async () => {
+        const tags = boxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+        try {
+          await api(`/api/documents/${encodeURIComponent(d.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ category: cat.value, tags }) });
+          load();
+        } catch (err) { msg.className = "small error-text"; msg.textContent = err.message; }
+      } }, "Save labels"), " ", msg);
+  }
+
+  async function act(id, action) {
+    if (action === "archive" && !confirm("Archive this document? The agent and the chat will stop using it. You can restore it later.")) return;
+    try { await api(`/api/documents/${encodeURIComponent(id)}/${action}`, { method: "POST" }); load(); } catch (err) { alert(err.message); }
+  }
+
+  async function retry(id, n) {
+    try { await api(`/api/documents/${encodeURIComponent(id)}/versions/${n}/retry`, { method: "POST" }); load(); } catch (err) { alert(err.message); }
+  }
+
+  load();
 }
 
 /* ------------------------------------------------------------------ */

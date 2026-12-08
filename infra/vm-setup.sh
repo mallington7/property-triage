@@ -29,11 +29,11 @@ python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.arg
 docker build -q -t property-triage:latest "$APP_DIR/src"
 
 if [ -n "${S3_BUCKET:-}" ]; then
-  # Knowledge documents live in S3; the app syncs them at start-up (bundled copies are the fallback).
+  # Seed documents (PDF/DOCX/MD) live in S3; a fresh database ingests them at start-up (bundled copies are the fallback).
   if [ -n "${KB_S3_PREFIX:-}" ]; then
-    aws s3 sync "$APP_DIR/src/knowledge/docs" "s3://$S3_BUCKET/$KB_S3_PREFIX" --delete --only-show-errors \
+    aws s3 sync "$APP_DIR/src/knowledge/seed" "s3://$S3_BUCKET/$KB_S3_PREFIX" --delete --only-show-errors \
       --region "${AWS_REGION:-us-east-1}"
-    echo "knowledge docs synced to s3://$S3_BUCKET/$KB_S3_PREFIX"
+    echo "knowledge seed documents synced to s3://$S3_BUCKET/$KB_S3_PREFIX"
   fi
   # Daily consistent SQLite backup to S3 (systemd timer).
   cat > "$APP_DIR/backup.sh" <<'EOF'

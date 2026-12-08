@@ -51,12 +51,13 @@ p { margin: 0 0 8px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--text); text-decoration: none; }
 .logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); }
 .topnav nav { display: flex; gap: 4px; flex: 1; }
-.topnav nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 550; }
+.topnav nav a { white-space: nowrap; padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 550; }
 .topnav nav a:hover { background: var(--surface-2); color: var(--text); }
 .topnav nav a.active { background: var(--surface-2); color: var(--text); }
 .count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; text-align: center; background: var(--surface-2); color: var(--muted); }
 nav .count { background: var(--warn-bg); color: var(--warn-text); }
-.model-tag { font-size: 12px; color: var(--muted); }
+.model-tag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.logout .btn { white-space: nowrap; }
 @media (max-width: 720px) { .model-tag { display: none; } .topnav { gap: 12px; padding: 10px 12px; } }
 
 /* ---------- Layout ---------- */
@@ -256,3 +257,19 @@ input[type="password"] {
 .conv-list a { color: var(--text); text-decoration: none; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conv-list .del { position: absolute; right: 4px; top: 6px; padding: 0 6px; }
 @media (max-width: 760px) { .ask-layout { grid-template-columns: 1fr; } }
+
+/* Knowledge documents ------------------------------------------------------- */
+.kb-search { display: flex; gap: 8px; flex-wrap: wrap; }
+.kb-search input { flex: 1 1 260px; }
+select { padding: 9px 10px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+input[type="file"] { font: inherit; }
+.grid-2.tight > .field { margin-bottom: 8px; }
+table.docs .chip { margin: 0 4px 4px 0; display: inline-block; }
+tr.selected { background: var(--surface-2); }
+.label-editor { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.label-editor summary { cursor: pointer; font-weight: 600; }
+.tagboxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; }
+.tagbox { font-weight: 400; margin: 0; font-size: 13px; }
+.filelink { margin-right: 8px; }
+.btn.small { padding: 2px 8px; font-size: 12px; margin-top: 4px; }
+.mt { margin-top: 16px; }

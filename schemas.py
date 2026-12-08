@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -178,3 +178,27 @@ def tool_input_schema(model: type[BaseModel]) -> dict:
         return node
 
     return resolve(schema)
+
+
+# --------------------------------------------------------------------------
+# Knowledge-base document metadata (written as metadata.json next to each ingested version)
+# --------------------------------------------------------------------------
+class DocumentMetadata(BaseModel):
+    doc_id: str
+    title: str
+    source: str = Field(description="Original file name.")
+    source_url: str | None = None
+    publisher: str | None = None
+    category: str
+    tags: list[str] = Field(default_factory=list)
+    version: int = Field(ge=1)
+    status: Literal["processing", "current", "superseded", "archived"]
+    content_hash: str | None = Field(default=None, description="sha256 of the extracted Markdown.")
+    file_hash: str = Field(description="sha256 of the uploaded file.")
+    uploaded_by: str | None = None
+    uploaded_at: str
+    page_count: int | None = None
+    language: str | None = None
+    label_source: str | None = Field(default=None, description="ai | rules | file | manual | failed")
+    label_confidence: float | None = None
+    format: str | None = None
