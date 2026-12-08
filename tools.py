@@ -5,7 +5,7 @@
 | analyze_photo         | Vision model inspects ONE photo -> structured defects/observations | Bedrock (PHOTO_MODEL_ID)        |
 | check_flood_risk      | Flood warning/alert areas near a postcode + live warnings          | postcodes.io + Environment Agency |
 | estimate_repair_cost  | Indicative cost range for a defect category + severity             | knowledge/repair_costs.json     |
-| search_knowledge_base | Relevant passages (with citable source_id) from the knowledge base | kb.py (Titan embeddings)        |
+| search_knowledge_base | Relevant passages (with citable source_id) from the knowledge base | kb.py + rerank.py (Titan, Cohere) |
 | submit_triage         | Final structured answer (handled by the agent loop, not here)      | -                               |
 
 Each tool returns a JSON-serialisable dict, or raises ToolError with a message the model (and the
@@ -22,6 +22,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, ValidationError
 
+import rerank
 from labeler import CATEGORIES, TAGS
 from schemas import DefectCategory, Severity, TriageResult, tool_input_schema
 
@@ -217,21 +218,20 @@ def search_knowledge_base(ctx: ToolContext, query: str, top_k: int = 4, categori
         raise ToolError("The knowledge base is not available.")
     categories = [c for c in (categories or []) if c in CATEGORIES] or None
     tags = [t for t in (tags or []) if t in TAGS] or None
-    hits = ctx.kb.search(query[:500], top_k=top_k, categories=categories, tags=tags)
-    threshold = ctx.kb.embedder.min_score
-    relevant = [h for h in hits if h["score"] >= threshold]
+    relevant, info = rerank.retrieve(ctx.kb, query[:500], top_k=top_k, categories=categories, tags=tags)
     out = {"query": query, "results": [
         {"source_id": h["id"], "title": h["title"], "section": h["heading"], "publisher": h["publisher"],
          "category": h.get("category"), "version": h.get("version"), "score": h["score"], "text": h["text"]}
         for h in relevant]}
+    out["retrieval"] = {k: info[k] for k in ("mode", "model", "fallback", "candidates", "threshold") if k in info}
     if categories or tags:
         out["filters"] = {"categories": categories, "tags": tags}
     if not relevant and (categories or tags):
         out["note"] = ("Nothing relevant matched these filters. Search again without filters before concluding "
                        "the knowledge base has nothing on this.")
     elif not relevant:
-        best = hits[0]["score"] if hits else 0
-        out["note"] = (f"Nothing relevant in the knowledge base (best score {best:.2f} < {threshold}). "
+        best = info.get("best_score") or 0
+        out["note"] = (f"Nothing relevant in the knowledge base (best score {best:.2f} < {info['threshold']}). "
                        "Do not cite anything for this; record the gap in missing_info if it matters.")
     return out
 

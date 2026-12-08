@@ -470,6 +470,12 @@ function initKnowledge() {
   let openDoc = null;
   let timer = null;
   const catLabel = (c) => humanise(c);
+  const retrievalNote = (info, min) => {
+    const tail = `Passages below ${min} are not given to the agent; at most ${info.max_per_doc} per document.`;
+    if (info.mode === "rerank") return `Reranked by ${info.model} (${info.candidates} candidates, ${info.rerank_ms} ms). ${tail}`;
+    if (info.fallback) return `Reranker unavailable, so this is cosine order. ${tail}`;
+    return `Cosine similarity (reranking is off). ${tail}`;
+  };
 
   $("#kb-search").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -481,9 +487,10 @@ function initKnowledge() {
     try {
       const res = await api(`/api/knowledge/search?${params}`);
       results.replaceChildren(
-        h("p", { class: "muted small" }, `Passages scoring below ${res.min_score} count as not relevant and are not given to the agent.`),
+        h("p", { class: "muted small" }, retrievalNote(res.retrieval, res.min_score)),
         res.results.length ? h("ol", { class: "kb-hits" }, res.results.map((r) => h("li", { class: r.relevant ? "" : "irrelevant" },
           h("div", {}, h("span", { class: `badge ${r.relevant ? "status-ready" : ""}` }, r.score.toFixed(2)), " ",
+            r.rerank_score !== undefined ? h("span", { class: "muted small" }, `cosine ${r.cosine_score.toFixed(2)} `) : null,
             h("span", { class: "chip" }, r.id), " ", h("strong", {}, r.title), h("span", { class: "muted" }, ` — ${r.heading}`),
             " ", h("span", { class: "badge" }, catLabel(r.category))),
           h("p", { class: "small" }, r.text))))

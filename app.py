@@ -29,6 +29,7 @@ import labeler
 import triage
 from extract import ExtractError, MAX_FILE_BYTES
 from kb import get_kb
+import rerank
 from photos import PhotoError, process_uploads
 from schemas import (MAX_ADDRESS_CHARS, MAX_DESCRIPTION_CHARS, MAX_PHOTO_BYTES, MAX_PHOTOS,
                      MIN_DESCRIPTION_CHARS, SubmissionInput)
@@ -355,10 +356,15 @@ def knowledge_search():
     if unknown:
         return jsonify(error=f"Unknown filter value(s): {', '.join(unknown)}."), 400
     kb = get_kb(_bedrock)
-    hits = kb.search(q[:500], top_k=6, categories=categories, tags=tags)
-    for h in hits:
-        h["relevant"] = h["score"] >= kb.embedder.min_score
-    return jsonify(query=q, results=hits, min_score=kb.embedder.min_score,
+    if not kb.ready:
+        kb.ensure_index()
+    # The agent's selection first, then the near misses, so the threshold and per-document cap are visible.
+    ranked, info = rerank.rank(kb, q[:500], categories=categories, tags=tags)
+    selected = rerank.select(ranked, info, top_k=6)
+    chosen = {h["id"] for h in selected}
+    misses = [{**h, "relevant": False} for h in ranked if h["id"] not in chosen]
+    results = [{**h, "relevant": True} for h in selected] + misses[:max(0, 6 - len(selected))]
+    return jsonify(query=q, results=results, min_score=info["threshold"], retrieval=info,
                    filters={"categories": categories, "tags": tags})
 
 

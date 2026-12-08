@@ -115,6 +115,7 @@ class KnowledgeBase:
         self.embedder = embedder
         self.bedrock = bedrock
         self.storage = None          # set by the app (local disk or S3); defaults to local disk
+        self.reranker = None         # set by get_kb (rerank.py); None = make one on first use
         self.chunks = []
         self.matrix = None
         self._lock = threading.RLock()
@@ -202,6 +203,8 @@ def get_kb(bedrock):
         if _kb is None or _kb.embedder.name != embedder.name:
             previous = _kb
             _kb = KnowledgeBase(embedder, bedrock)
+            import rerank
+            _kb.reranker = rerank.make_reranker()
             if previous is not None:
                 _kb.storage = previous.storage
         elif _kb.bedrock is None:
@@ -217,7 +220,10 @@ if __name__ == "__main__":
         kb.ensure_index(force=True)
     elif sys.argv[1:2] == ["search"]:
         kb.ensure_index()
-        for hit in kb.search(" ".join(sys.argv[2:]), top_k=5):
-            print(f"{hit['score']:.3f}  {hit['id']:<28} {hit['category']:<18} {hit['heading']}")
+        import rerank
+        hits, info = rerank.retrieve(kb, " ".join(sys.argv[2:]), top_k=5)
+        print(info)
+        for hit in hits:
+            print(f"{hit['score']:.3f} cos {hit['cosine_score']:.3f}  {hit['id']:<28} {hit['category']:<18} {hit['heading']}")
     else:
         print(__doc__)
