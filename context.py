@@ -180,8 +180,12 @@ def build(*, bedrock, model_id, system_prompt, case_file, memories, conversation
         older, recent = split_for_summary(turns)
         if older:
             t0 = time.monotonic()
+            import observability as obs
             try:
-                summary_text, usage = summarise(bedrock, model_id, summary, older)
+                with obs.span("model_call", "summarise older turns", model=model_id, turns=len(older)) as sp:
+                    summary_text, usage = summarise(bedrock, model_id, summary, older)
+                    sp.set(input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+                           cost_usd=obs.model_cost(model_id, usage))
                 if add_usage:
                     add_usage(usage)
                 summary, upto = summary_text, older[-1]["last_id"]

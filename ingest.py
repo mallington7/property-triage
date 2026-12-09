@@ -113,8 +113,28 @@ def create_upload(filename, data, uploaded_by, storage, title=None, publisher=No
     return doc_id, version_id, n, None
 
 
-def run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock=False):
-    """Process one queued version. Never raises; the outcome is stored on the version row."""
+def run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock=False, parent_request_id=None,
+        owner_id=None):
+    """Process one queued version. Never raises; the outcome is stored on the version row. Traced as a job:
+    one ingest_step span per step, built from the steps' own timings."""
+    import observability as obs
+    with obs.job("ingest", subject=f"version {version_id}", parent_request_id=parent_request_id,
+                 owner_id=owner_id) as tracer:
+        docstore.update_version(version_id, request_id=tracer.request_id)
+        trace = _run(version_id, data, bedrock=bedrock, model_id=model_id, embedder=embedder, storage=storage,
+                     kb=kb, mock=mock)
+        start = tracer.root.start
+        for item in trace or []:
+            attrs = {k: v for k, v in item.items() if k not in ("step", "t_ms", "ms")}
+            if isinstance(item.get("usage"), dict):
+                attrs["cost_usd"] = obs.model_cost(model_id, item["usage"])
+            obs.record("ingest_step", item["step"], start=start + item["t_ms"] / 1000, duration_ms=item.get("ms", 0),
+                       status="error" if item["step"] == "failed" else "ok", **attrs)
+            if item["step"] == "failed":
+                tracer.root.error(item.get("error"))
+
+
+def _run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock=False):
     trace, started = [], time.monotonic()
     with docstore.connect() as conn:
         row = conn.execute("SELECT * FROM document_versions WHERE id = ?", (version_id,)).fetchone()
@@ -178,13 +198,13 @@ def run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock
         done(t0, new=new, reused=reused, model=embedder.name)
 
         previous = docstore.get_version(doc_id, doc["current_version"]) if doc["current_version"] else None
-        docstore.make_current(doc_id, version_id)
         stats = {"chunks": len(chunks), "new_embeddings": new, "reused_embeddings": reused,
                  "replaces_version": previous["version"] if previous else None,
                  "unchanged_content": bool(previous and previous["content_hash"] == content_hash),
                  "sections": len(extracted.sections), "chars": extracted.text_chars,
                  "ms": int((time.monotonic() - started) * 1000)}
-        docstore.update_version(version_id, stats=stats, trace=trace)
+        docstore.update_version(version_id, stats=stats, trace=trace)   # before "ready": readers see full stats
+        docstore.make_current(doc_id, version_id)
         write_metadata(doc_id, n, storage)
         if kb is not None:
             kb.reload()
@@ -194,6 +214,7 @@ def run(version_id, data, *, bedrock, model_id, embedder, storage, kb=None, mock
     except Exception as exc:  # noqa: BLE001 - a background job must always leave a final state
         log.exception("Ingestion crashed for %s v%s", doc_id, n)
         _fail(version_id, f"Unexpected error while processing the file ({type(exc).__name__}).", trace, started, doc_id, n)
+    return trace
 
 
 def _fail(version_id, message, trace, started, doc_id, n):

@@ -49,6 +49,8 @@ class ToolContext:
     kb: object = None
     owner_id: int = None             # the signed-in user (chat only): scopes remember_preference
     conversation_id: str = None
+    tracer: object = None            # observability.Tracer of the request or job, for worker threads
+    prompt_version: str = None
     usage: dict = field(default_factory=lambda: dict.fromkeys(
         ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens"), 0))
     analysed_photos: set = field(default_factory=set)
@@ -108,7 +110,18 @@ def analyze_photo(ctx: ToolContext, photo_number: int, focus: str = ""):
     prompt = f"Photo {photo_number} of a property at {ctx.submission['address']}."
     if focus:
         prompt += f" The triage agent asks you to pay particular attention to: {focus[:300]}"
-    resp = ctx.bedrock.converse(
+    import observability as obs
+    with obs.span("model_call", "photo analysis", model=PHOTO_MODEL_ID, photo=photo_number) as sp:
+        resp = _photo_converse(ctx, prompt, photo)
+        u = resp.get("usage") or {}
+        sp.set(input_tokens=u.get("inputTokens"), output_tokens=u.get("outputTokens"),
+               cost_usd=obs.model_cost(PHOTO_MODEL_ID, u))
+    ctx.add_usage(resp.get("usage"))
+    return _photo_result(ctx, resp, photo_number)
+
+
+def _photo_converse(ctx, prompt, photo):
+    return ctx.bedrock.converse(
         modelId=PHOTO_MODEL_ID,
         system=[{"text": PHOTO_SYSTEM}],
         messages=[{"role": "user", "content": [
@@ -118,7 +131,9 @@ def analyze_photo(ctx: ToolContext, photo_number: int, focus: str = ""):
         toolConfig=PHOTO_TOOL,
         inferenceConfig={"maxTokens": 1500, "temperature": 0},
     )
-    ctx.add_usage(resp.get("usage"))
+
+
+def _photo_result(ctx, resp, photo_number):
     block = next((b["toolUse"] for b in resp["output"]["message"]["content"] if "toolUse" in b), None)
     if not block:
         raise ToolError("Photo analysis returned no structured result.")
@@ -227,6 +242,12 @@ def search_knowledge_base(ctx: ToolContext, query: str, top_k: int = 4, categori
          "category": h.get("category"), "version": h.get("version"), "score": h["score"], "text": h["text"]}
         for h in relevant]}
     out["retrieval"] = {k: info[k] for k in ("mode", "model", "fallback", "candidates", "threshold") if k in info}
+    import observability as obs
+    obs.annotate(selected=[{"source_id": h["id"], "version": h.get("version"), "score": h["score"],
+                            "cosine_score": h.get("cosine_score")} for h in relevant],
+                 retrieval_mode=info["mode"], fallback=info["fallback"] or None, threshold=info["threshold"],
+                 below_threshold=info.get("below_threshold"), capped_per_doc=info.get("capped_per_doc"),
+                 filters={"categories": categories, "tags": tags} if (categories or tags) else None)
     if categories or tags:
         out["filters"] = {"categories": categories, "tags": tags}
     if not relevant and (categories or tags):

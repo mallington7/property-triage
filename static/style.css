@@ -281,3 +281,17 @@ tr.selected { background: var(--surface-2); }
 .mem-form input { flex: 1; }
 .mem-list { list-style: none; padding: 0; margin: 8px 0 0; }
 .mem-list li { padding: 8px 0; border-top: 1px solid var(--border); }
+
+/* Traces (phase 6) */
+.spans { list-style: none; padding: 0; margin: 12px 0 0; font-size: 13px; }
+.spans li { border-top: 1px solid var(--border); padding: 4px 0; }
+.spans summary { display: grid; grid-template-columns: minmax(220px, 34%) 1fr 70px; gap: 8px; align-items: center; cursor: pointer; }
+.span-key { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.span-bar { position: relative; height: 10px; background: var(--surface-2); border-radius: 3px; }
+.span-bar span { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; min-width: 2px; }
+.span-error .span-bar span { background: var(--err-text); }
+.span-fallback .span-bar span { background: #d97706; }
+.span-ms { text-align: right; }
+.span-name { overflow-wrap: anywhere; min-width: 0; }
+.spans pre { max-height: 320px; overflow: auto; }
+.trace-link { margin-left: 2px; }

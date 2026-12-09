@@ -167,8 +167,17 @@ def rank(kb, query, categories=None, tags=None, reranker=None, use_rerank=None):
     Every result has "score" (the score selection uses), "cosine_score" and, when reranked,
     "rerank_score". info says what happened, for the trace and the evaluation.
     """
+    import observability as obs
     use_rerank = enabled() if use_rerank is None else use_rerank
-    candidates = kb.search(query, top_k=CANDIDATES, categories=categories, tags=tags)
+    with obs.span("retrieval", "cosine search", embedder=kb.embedder.name, query_chars=len(query),
+                  categories=categories, tags=tags) as sp:
+        candidates = kb.search(query, top_k=CANDIDATES, categories=categories, tags=tags)
+        sp.set(candidates=len(candidates), best_cosine=candidates[0]["score"] if candidates else None)
+    return _rank(kb, query, candidates, use_rerank, reranker)
+
+
+def _rank(kb, query, candidates, use_rerank, reranker):
+    import observability as obs
     for c in candidates:
         c["cosine_score"] = c["score"]
     info = {"mode": "cosine", "candidates": len(candidates), "fallback": False, "max_per_doc": MAX_PER_DOC,
@@ -180,12 +189,17 @@ def rank(kb, query, categories=None, tags=None, reranker=None, use_rerank=None):
         return candidates, info
     reranker = reranker or getattr(kb, "reranker", None) or make_reranker()
     t0 = time.monotonic()
-    try:
-        model_id, scores, errors = reranker.score(query, [passage_text(c) for c in candidates])
-    except Exception as exc:  # noqa: BLE001 - reranking must never fail the request
-        log.warning("Reranking failed, using cosine order: %s", exc)
-        info.update(fallback=True, error=str(exc)[:500], rerank_ms=int((time.monotonic() - t0) * 1000))
-        return candidates, info
+    with obs.span("rerank", "rerank", candidates=len(candidates)) as sp:
+        try:
+            model_id, scores, errors = reranker.score(query, [passage_text(c) for c in candidates])
+        except Exception as exc:  # noqa: BLE001 - reranking must never fail the request
+            log.warning("Reranking failed, using cosine order: %s", exc)
+            info.update(fallback=True, error=str(exc)[:500], rerank_ms=int((time.monotonic() - t0) * 1000))
+            sp.set(fallback=True, used="cosine order")
+            sp.error(str(exc)[:500])
+            return candidates, info
+        sp.set(model=model_id, cost_usd=obs.rerank_cost(model_id), model_errors=errors or None,
+               best_score=max(scores, default=None))
     for c, s in zip(candidates, scores):
         c["rerank_score"] = c["score"] = round(s, 4)
     info.update(mode="rerank", model=model_id, threshold=threshold(model_id, max(scores, default=0)),

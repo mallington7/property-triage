@@ -26,6 +26,7 @@ import db
 import docstore
 import ingest
 import labeler
+import observability as obs
 import tools
 import triage
 from extract import ExtractError, MAX_FILE_BYTES
@@ -40,7 +41,8 @@ AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
 DATA_DIR = os.path.dirname(os.path.abspath(db.DB_PATH))
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
-                    format="%(asctime)s %(levelname)s %(name)s %(message)s")
+                    format="%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s")
+obs.install_log_redaction()     # masks keys, secrets, emails and phone numbers; adds the request id
 log = logging.getLogger("app")
 
 app = Flask(__name__)
@@ -98,6 +100,42 @@ def _load_password(session=None):
 
 def _client_ip():
     return request.remote_addr
+
+
+@app.before_request
+def _start_trace():
+    """Request id (X-Request-ID in and out) and the request's tracer. Registered before the login check."""
+    g.tracer = None
+    if request.path.startswith("/static/"):
+        return
+    g.tracer = obs.Tracer("http", request_id=obs.request_id_from(request.headers.get("X-Request-ID")),
+                          method=request.method, path=request.path)
+    obs.activate(g.tracer)
+
+
+@app.after_request
+def _trace_response(resp):
+    tracer = getattr(g, "tracer", None)
+    if tracer:
+        resp.headers["X-Request-ID"] = tracer.request_id
+        tracer.root.set(http_status=resp.status_code)
+        if resp.status_code >= 500:
+            tracer.root.status = "error"
+    return resp
+
+
+@app.teardown_request
+def _finish_trace(exc):
+    tracer = getattr(g, "tracer", None)
+    if not tracer:
+        return
+    if exc is not None:
+        tracer.root.error(f"{type(exc).__name__}: {exc}")
+    if tracer.owner_id is None and getattr(g, "user", None):
+        tracer.owner_id = g.user["id"]
+    # Store traces that did real work (spans below the root, or a background job) or failed; log every request.
+    tracer.finish(store=len(tracer.spans) > 1 or tracer.root.status == "error" or "started_job" in tracer.root.attrs)
+    obs.deactivate()
 
 
 @app.before_request
@@ -175,7 +213,10 @@ def logout():
 
 
 def _start_triage(sid):
-    _jobs.submit(triage.run_triage, sid, _bedrock, storage)
+    tracer = getattr(g, "tracer", None)
+    if tracer:
+        tracer.root.set(started_job="triage")
+    _jobs.submit(triage.run_triage, sid, _bedrock, storage, parent_request_id=tracer.request_id if tracer else None)
 
 
 # --------------------------------------------------------------------------
@@ -234,6 +275,16 @@ def page_knowledge():
 @app.get("/ask")
 def page_ask():
     return render_template("ask.html", page="ask")
+
+
+@app.get("/traces")
+def page_traces():
+    return render_template("traces.html", page="traces", request_id=None)
+
+
+@app.get("/traces/<request_id>")
+def page_trace(request_id):
+    return render_template("traces.html", page="traces", request_id=request_id)
 
 
 @app.get("/memory")
@@ -390,8 +441,13 @@ def _kb():
 
 def _start_ingest(version_id, data):
     kb = _kb()
+    tracer = getattr(g, "tracer", None)
+    if tracer:
+        tracer.root.set(started_job="ingest")
     _ingest_jobs.submit(ingest.run, version_id, data, bedrock=_bedrock, model_id=triage.MODEL_ID,
-                        embedder=kb.embedder, storage=storage, kb=kb, mock=triage.MOCK)
+                        embedder=kb.embedder, storage=storage, kb=kb, mock=triage.MOCK,
+                        parent_request_id=tracer.request_id if tracer else None,
+                        owner_id=g.user["id"] if getattr(g, "user", None) else None)
 
 
 def _get_doc(doc_id, with_versions=True):
@@ -679,16 +735,47 @@ def post_message(cid):
         user_msg = db.add_message(cid, "user", content)
         if not history and conv["title"] in ("New conversation", ""):
             db.rename_conversation(cid, g.user["id"], content[:80])
+        if g.tracer:
+            g.tracer.kind, g.tracer.subject = "chat", cid
         out = chat.reply(content, history, _bedrock, get_kb(_bedrock), storage=storage, submission=sub,
                          conversation=conv, memories=db.list_memories(g.user["id"]), owner_id=g.user["id"])
         update = out.pop("summary_update")
         if update:
             db.set_conversation_summary(cid, g.user["id"], update["summary"], update["upto"], update["tokens"])
-        bot_msg = db.add_message(cid, "assistant", out.pop("content"), **out)
+        bot_msg = db.add_message(cid, "assistant", out.pop("content"), **out,
+                                 request_id=g.tracer.request_id if g.tracer else None)
     finally:
         with _busy_lock:
             _busy.discard(cid)
     return jsonify(user_message=user_msg, assistant_message=bot_msg), 201
+
+
+# --------------------------------------------------------------------------
+# Traces (observability.py). A trace is visible to its owner. Reviewers (admins) also see triage,
+# ingestion and other non-chat traces; chat traces stay private, like the conversations.
+# --------------------------------------------------------------------------
+def _can_see_trace(t):
+    return t["owner_id"] == g.user["id"] or (_is_admin() and t["kind"] != "chat")
+
+
+@app.get("/api/traces")
+def list_traces_api():
+    if _is_admin():
+        mine = db.list_traces(owner_id=g.user["id"], limit=100)
+        others = db.list_traces(limit=100, kinds=["triage", "ingest", "http"])
+        items = sorted({t["request_id"]: t for t in mine + others}.values(), key=lambda t: -t["started_at"])[:100]
+    else:
+        items = db.list_traces(owner_id=g.user["id"], limit=100)
+    return jsonify(items=items)
+
+
+@app.get("/api/traces/<request_id>")
+def get_trace_api(request_id):
+    t = db.get_trace(request_id)
+    if not t or not _can_see_trace(t):
+        abort(404, "Trace not found.")
+    t["children"] = [c for c in t["children"] if _can_see_trace(db.get_trace(c["request_id"]) or {"owner_id": None, "kind": "chat"})]
+    return jsonify(t)
 
 
 # --------------------------------------------------------------------------

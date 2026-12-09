@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Traces{% endblock %}
+{% block content %}
+<section class="card" id="trace-root" data-request-id="{{ request_id or '' }}">
+  <h1>{% if request_id %}Trace{% else %}Recent traces{% endif %}</h1>
+  <p class="muted small">Every answer, triage and document ingestion records spans: model calls with tokens and estimated cost, tool calls, retrieval and reranking with the selected sources, and any errors or fallbacks.</p>
+  <div id="trace-body"><p class="muted">Loading…</p></div>
+</section>
+{% endblock %}

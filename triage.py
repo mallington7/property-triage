@@ -14,6 +14,7 @@
 TRIAGE_MODE=mock swaps Bedrock for mock_bedrock.MockBedrock: the loop, tools (flood API, costs)
 and checks still run for real; only the model's answers are scripted.
 """
+import contextlib
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ from pydantic import ValidationError
 import db
 from prompts import PROMPT_VERSION, PROMPTS, user_prompt
 from schemas import Severity, TriageResult
+import observability as obs
 from tools import TOOL_SPECS, ToolContext, ToolError, run_tool
 from kb import get_kb
 
@@ -119,6 +121,13 @@ class Facts:
 
 
 def _execute(ctx, facts, trace, step, use):
+    """Run one tool call (often on a worker thread): its span joins the request's trace."""
+    with obs.use(ctx.tracer) if ctx.tracer else contextlib.nullcontext(), \
+            obs.span("tool", use["name"], step=step) as sp:
+        return _execute_traced(ctx, facts, trace, step, use, sp)
+
+
+def _execute_traced(ctx, facts, trace, step, use, sp):
     name, args = use["name"], use.get("input") or {}
     t0 = time.monotonic()
     try:
@@ -132,7 +141,9 @@ def _execute(ctx, facts, trace, step, use):
     except Exception:  # noqa: BLE001
         log.exception("Tool %s crashed", name)
         output, status, content = "Internal tool error.", "error", [{"text": "Internal tool error."}]
+    sp.set(input=_short(args, 1000))
     if status == "error":
+        sp.error(output)
         facts.tool_errors.append(f"{name}: {output}")
     trace.add(step=step, kind="tool", tool=name, input=args, status=status, output=_short(output),
               ms=int((time.monotonic() - t0) * 1000))
@@ -154,13 +165,16 @@ def _run_agent(sub, ctx, facts, trace, system_prompt):
             final_turn = step == MAX_STEPS
             choice = {"tool": {"name": "submit_triage"}} if final_turn else {"any": {}}
             t0 = time.monotonic()
-            resp = bedrock.converse(
-                modelId=MODEL_ID,
-                system=[{"text": system_prompt}],
-                messages=_with_cache_point(messages) if PROMPT_CACHE else messages,
-                toolConfig={"tools": TOOL_SPECS, "toolChoice": choice},
-                inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": TEMPERATURE},
-            )
+            with obs.span("model_call", "triage agent", step=step, model=MODEL_ID,
+                          prompt_version=ctx.prompt_version, forced_submit=final_turn) as sp:
+                resp = bedrock.converse(
+                    modelId=MODEL_ID,
+                    system=[{"text": system_prompt}],
+                    messages=_with_cache_point(messages) if PROMPT_CACHE else messages,
+                    toolConfig={"tools": TOOL_SPECS, "toolChoice": choice},
+                    inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": TEMPERATURE},
+                )
+                record_usage(sp, MODEL_ID, resp)
             ctx.add_usage(resp.get("usage"))
             message = resp["output"]["message"]
             text = " ".join(b["text"] for b in message["content"] if b.get("text")).strip()
@@ -223,6 +237,18 @@ def _run_agent(sub, ctx, facts, trace, system_prompt):
     finally:
         pool.shutdown(wait=False)
     raise TriageError(f"The agent did not finish within {MAX_STEPS} steps.")
+
+
+def record_usage(sp, model_id, resp):
+    """Tokens, cost and stop reason of one Converse response, on its model_call span."""
+    u = resp.get("usage") or {}
+    if MOCK:                      # scripted model: no real cost
+        model_id = "mock"
+        sp.set(model="mock")
+    sp.set(input_tokens=u.get("inputTokens"), output_tokens=u.get("outputTokens"),
+           cache_read_tokens=u.get("cacheReadInputTokens"), cache_write_tokens=u.get("cacheWriteInputTokens"),
+           cost_usd=obs.model_cost(model_id, u), stop_reason=resp.get("stopReason"),
+           calls=[b["toolUse"]["name"] for b in resp["output"]["message"]["content"] if "toolUse" in b])
 
 
 def _uncited_sources(result: TriageResult, facts: Facts) -> list[str]:
@@ -397,11 +423,24 @@ def review_reasons(result: TriageResult, photo_count: int) -> list[str]:
 # --------------------------------------------------------------------------
 # Entry point (background job)
 # --------------------------------------------------------------------------
-def run_triage(sid, bedrock, storage, prompt_version=None):
-    """Triage one submission and store the outcome. Never raises.
+def run_triage(sid, bedrock, storage, prompt_version=None, parent_request_id=None):
+    """Triage one submission and store the outcome. Never raises. Traced as its own job.
 
     prompt_version selects a system prompt from prompts.PROMPTS (default: the current one).
     """
+    sub = db.get_submission(sid)
+    with obs.job("triage", subject=sid, owner_id=(sub or {}).get("owner_id"),
+                 parent_request_id=parent_request_id) as tracer:
+        if sub:
+            db.set_submission_trace(sid, tracer.request_id)
+        _run_triage(sid, bedrock, storage, prompt_version, tracer)
+        latest = db.get_submission(sid) or {}
+        tracer.root.set(submission_status=latest.get("status"), prompt_version=latest.get("prompt_version"))
+        if latest.get("status") == db.STATUS_FAILED:
+            tracer.root.error(latest.get("error") or "failed")
+
+
+def _run_triage(sid, bedrock, storage, prompt_version, tracer):
     prompt_version = prompt_version or os.environ.get("PROMPT_VERSION") or PROMPT_VERSION
     if prompt_version not in PROMPTS:
         raise ValueError(f"Unknown prompt version {prompt_version}")
@@ -411,7 +450,8 @@ def run_triage(sid, bedrock, storage, prompt_version=None):
     if MOCK:
         from mock_bedrock import MockBedrock
         bedrock = MockBedrock(sub)
-    ctx = ToolContext(submission=sub, storage=storage, bedrock=bedrock, kb=get_kb(bedrock))
+    ctx = ToolContext(submission=sub, storage=storage, bedrock=bedrock, kb=get_kb(bedrock), tracer=tracer,
+                      prompt_version=prompt_version)
     facts, trace = Facts(), Trace()
     try:
         result, validation_failures = _run_agent(sub, ctx, facts, trace, PROMPTS[prompt_version])

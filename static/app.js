@@ -288,7 +288,7 @@ function initResult() {
           h("a", { href: "/knowledge" }, "Browse the knowledge base"))));
     }
 
-    if (sub.trace && sub.trace.length) blocks.push(traceSection(sub.trace));
+    if (sub.trace && sub.trace.length) blocks.push(traceSection(sub.trace, sub.trace_request_id));
 
     if (sub.photos.length) {
       blocks.push(section(`Photos (${sub.photos.length})`, photoThumbs(sub, sub.photos.map((p) => p.idx))));
@@ -314,7 +314,7 @@ function initResult() {
       h("dd", {}, `${money(lo)}–${money(hi)}`, h("span", { class: "muted small" }, ` (${costed.length} of ${defects.length} defects costed)`))];
   }
 
-  function traceSection(trace) {
+  function traceSection(trace, requestId) {
     const steps = trace.filter((t) => t.kind === "model").length;
     const tools = trace.filter((t) => t.kind === "tool");
     const failed = tools.filter((t) => t.status === "error").length;
@@ -341,7 +341,8 @@ function initResult() {
     return h("section", { class: "card" },
       h("details", { class: "trace" },
         h("summary", {}, h("h2", { class: "inline" }, "How the AI reached this"),
-          h("span", { class: "muted small" }, ` ${steps} model step(s) · ${tools.length} tool call(s)${failed ? ` · ${failed} failed` : ""}`)),
+          h("span", { class: "muted small" }, ` ${steps} model step(s) · ${tools.length} tool call(s)${failed ? ` · ${failed} failed` : ""}`),
+          requestId ? h("a", { class: "small", href: `/traces/${requestId}` }, " · full trace (spans, tokens, cost)") : null),
         h("ol", { class: "trace-list" }, rows)));
   }
 
@@ -596,7 +597,8 @@ function initKnowledge() {
         h("tbody", {}, d.versions.map((v) => h("tr", {},
           h("td", {}, `v${v.version}`),
           h("td", {}, v.filename, v.page_count ? h("span", { class: "muted" }, ` · ${v.page_count} page(s)`) : null),
-          h("td", {}, docBadge(v.status), v.error ? h("div", { class: "error-text" }, v.error) : null,
+          h("td", {}, docBadge(v.status), v.request_id ? h("a", { href: `/traces/${v.request_id}`, class: "small" }, " trace") : null,
+            v.error ? h("div", { class: "error-text" }, v.error) : null,
             canEdit && v.status === "failed" ? h("button", { class: "btn small", type: "button", onclick: () => retry(d.id, v.version) }, "Retry") : null),
           h("td", {}, v.stats.chunks ?? "–"),
           h("td", {}, v.stats.chunks != null ? `${v.stats.new_embeddings} new · ${v.stats.reused_embeddings} reused` : "–",
@@ -735,7 +737,8 @@ function chatPanel(root, { submissionId = null, conversationId = null, onChange 
           m.input_tokens != null && `${m.input_tokens} in / ${m.output_tokens} out tokens`,
           m.trace ? `${m.trace.filter((t) => t.kind === "tool" && t.tool !== "answer").length} tool call(s)` : null,
           contextNote(m.trace)]
-          .filter(Boolean).join(" · ")) : null,
+          .filter(Boolean).join(" · "),
+        m.request_id ? h("a", { href: `/traces/${m.request_id}`, class: "trace-link" }, " · trace") : null) : null,
       m.role === "user" ? h("div", { class: "msg-meta small" },
         h("button", { class: "linkish", type: "button", onclick: () => rememberThis(m) }, "Remember this")) : null);
   }
@@ -889,6 +892,69 @@ function initMemory() {
   load().catch((e) => { error.textContent = e.message; });
 }
 
+function initTraces() {
+  const root = $("#trace-root"), body = $("#trace-body");
+  const rid = root.dataset.requestId;
+  const ms = (v) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
+  const usd = (v) => (v == null ? "–" : `$${v < 0.01 ? v.toFixed(5) : v.toFixed(3)}`);
+  const KEY_ATTRS = ["model", "prompt_version", "input_tokens", "output_tokens", "cost_usd", "retrieval_mode",
+    "candidates", "threshold", "fallback", "used", "error", "chat_error", "http_status", "submission_status"];
+
+  async function list() {
+    const { items } = await api("/api/traces");
+    body.replaceChildren(items.length ? h("table", { class: "queue small" },
+      h("thead", {}, h("tr", {}, ["When", "Kind", "Subject", "Status", "Time", "Tokens in/out", "Cost", "Errors", "Fallbacks"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, items.map((t) => h("tr", {},
+        h("td", { class: "nowrap" }, h("a", { href: `/traces/${t.request_id}` }, new Date(t.started_at * 1000).toLocaleString())),
+        h("td", {}, t.kind), h("td", {}, t.subject || "–"),
+        h("td", {}, h("span", { class: `badge ${t.status === "ok" ? "status-ready" : "status-failed"}` }, t.status)),
+        h("td", {}, ms(t.duration_ms)), h("td", {}, `${t.input_tokens || 0} / ${t.output_tokens || 0}`),
+        h("td", {}, usd(t.cost_usd)), h("td", {}, t.errors || 0), h("td", {}, t.fallbacks || 0)))))
+      : h("p", { class: "muted" }, "No traces yet."));
+  }
+
+  async function one() {
+    const t = await api(`/api/traces/${encodeURIComponent(rid)}`);
+    const t0 = Math.min(...t.spans.map((s) => s.start));
+    const total = Math.max(t.duration_ms || 1, ...t.spans.map((s) => (s.start - t0) * 1000 + s.duration_ms));
+    const depth = {};
+    const byId = Object.fromEntries(t.spans.map((s) => [s.id, s]));
+    const level = (s) => (depth[s.id] ??= s.parent_id && byId[s.parent_id] ? level(byId[s.parent_id]) + 1 : 0);
+    // Children directly after their parent, in start order.
+    const kids = {};
+    t.spans.forEach((s) => { (kids[s.parent_id || ""] ??= []).push(s); });
+    const ordered = [];
+    const walk = (pid) => (kids[pid] || []).sort((a, b) => a.start - b.start).forEach((s) => { ordered.push(s); walk(s.id); });
+    walk("");
+    t.spans.filter((s) => !ordered.includes(s)).forEach((s) => ordered.push(s));
+    body.replaceChildren(
+      h("dl", { class: "facts" },
+        h("dt", {}, "Request id"), h("dd", {}, h("code", {}, t.request_id)),
+        h("dt", {}, "Kind"), h("dd", {}, t.kind, t.subject ? ` · ${t.subject}` : ""),
+        h("dt", {}, "Status"), h("dd", {}, h("span", { class: `badge ${t.status === "ok" ? "status-ready" : "status-failed"}` }, t.status)),
+        h("dt", {}, "Duration"), h("dd", {}, ms(t.duration_ms)),
+        h("dt", {}, "Tokens"), h("dd", {}, `${t.input_tokens || 0} in / ${t.output_tokens || 0} out`),
+        h("dt", {}, "Estimated cost"), h("dd", {}, usd(t.cost_usd), h("span", { class: "muted small" }, " (list prices; estimate)")),
+        h("dt", {}, "Errors / fallbacks"), h("dd", {}, `${t.errors || 0} / ${t.fallbacks || 0}`),
+        t.parent_request_id ? [h("dt", {}, "Started by"), h("dd", {}, h("a", { href: `/traces/${t.parent_request_id}` }, t.parent_request_id))] : null,
+        t.children.length ? [h("dt", {}, "Started"), h("dd", {}, t.children.map((c) => h("div", {}, h("a", { href: `/traces/${c.request_id}` }, `${c.kind} ${c.subject || ""}`), ` (${c.status})`)))] : null),
+      h("ol", { class: "spans" }, ordered.map((s) => {
+        const left = ((s.start - t0) * 1000 / total) * 100, width = Math.max(0.5, (s.duration_ms / total) * 100);
+        const key = KEY_ATTRS.filter((k) => s.attrs[k] !== undefined && s.attrs[k] !== null)
+          .map((k) => `${k}=${typeof s.attrs[k] === "object" ? JSON.stringify(s.attrs[k]) : s.attrs[k]}`);
+        return h("li", { class: `span span-${s.kind} ${s.status === "error" ? "span-error" : ""} ${s.attrs.fallback ? "span-fallback" : ""}` },
+          h("details", {},
+            h("summary", {},
+              h("span", { class: "span-name", style: `padding-left:${level(s) * 16}px` }, h("span", { class: "chip" }, s.kind), " ", s.name),
+              h("span", { class: "span-bar" }, h("span", { style: `left:${left}%;width:${width}%` })),
+              h("span", { class: "muted small span-ms" }, ms(s.duration_ms)),
+              key.length ? h("div", { class: "muted small span-key", style: `padding-left:${level(s) * 16}px` }, key.join(" · ")) : null),
+            h("pre", {}, JSON.stringify(s.attrs, null, 2))));
+      })));
+  }
+  (rid ? one() : list()).catch((e) => body.replaceChildren(h("p", { class: "error-text" }, e.message)));
+}
+
 const page = document.body.dataset.page;
 if (page === "submit") initSubmit();
 if (page === "result") initResult();
@@ -896,4 +962,5 @@ if (page === "queue") initQueue();
 if (page === "knowledge") initKnowledge();
 if (page === "ask") initAsk();
 if (page === "memory") initMemory();
+if (page === "traces") initTraces();
 if (page !== "queue" && page !== "login") refreshNavCount();

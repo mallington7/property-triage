@@ -29,6 +29,7 @@ from botocore.exceptions import ClientError, NoCredentialsError
 from pydantic import BaseModel, Field, ValidationError
 
 import context
+import observability as obs
 from schemas import tool_input_schema
 from tools import REMEMBER_SPEC, TOOL_SPECS, ToolContext
 import triage
@@ -166,12 +167,15 @@ def _run(bedrock, ctx, facts, trace, system, messages):  # noqa: C901 - one agen
         for step in range(1, CHAT_MAX_STEPS + 1):
             final_turn = step == CHAT_MAX_STEPS
             t0 = time.monotonic()
-            resp = bedrock.converse(
-                modelId=triage.MODEL_ID, system=system, messages=messages,
-                toolConfig={**TOOL_CONFIG,
-                            "toolChoice": {"tool": {"name": "answer"}} if final_turn else {"any": {}}},
-                inferenceConfig={"maxTokens": CHAT_MAX_TOKENS, "temperature": triage.TEMPERATURE},
-            )
+            with obs.span("model_call", "chat agent", step=step, model=triage.MODEL_ID,
+                          prompt_version=CHAT_PROMPT_VERSION, forced_answer=final_turn) as sp:
+                resp = bedrock.converse(
+                    modelId=triage.MODEL_ID, system=system, messages=messages,
+                    toolConfig={**TOOL_CONFIG,
+                                "toolChoice": {"tool": {"name": "answer"}} if final_turn else {"any": {}}},
+                    inferenceConfig={"maxTokens": CHAT_MAX_TOKENS, "temperature": triage.TEMPERATURE},
+                )
+                triage.record_usage(sp, triage.MODEL_ID, resp)
             ctx.add_usage(resp.get("usage"))
             message = resp["output"]["message"]
             text = " ".join(b["text"] for b in message["content"] if b.get("text")).strip()
@@ -219,16 +223,19 @@ def reply(question, history, bedrock, kb, storage=None, submission=None, *, conv
         bedrock = MockChatBedrock()
     sub = submission or {"photos": [], "address": "", "postcode": None, "description": ""}
     ctx = ToolContext(submission=sub, storage=storage, bedrock=bedrock, kb=kb, owner_id=owner_id,
-                      conversation_id=(conversation or {}).get("id"))
+                      conversation_id=(conversation or {}).get("id"), tracer=obs.current(),
+                      prompt_version=CHAT_PROMPT_VERSION)
     facts, trace = Facts(), Trace()
     model_id = "mock" if triage.MOCK else triage.MODEL_ID
     summary_update = None
     try:
         t0 = time.monotonic()
-        system, messages, span, summary_update = context.build(
-            bedrock=bedrock, model_id=triage.MODEL_ID, system_prompt=system_prompt(), case_file=case_file(submission),
-            memories=memories, conversation=conversation, history=history, question=question,
-            tool_config=TOOL_CONFIG, add_usage=ctx.add_usage, mock=triage.MOCK)
+        with obs.span("context_build", "context") as sp:
+            system, messages, span, summary_update = context.build(
+                bedrock=bedrock, model_id=triage.MODEL_ID, system_prompt=system_prompt(),
+                case_file=case_file(submission), memories=memories, conversation=conversation, history=history,
+                question=question, tool_config=TOOL_CONFIG, add_usage=ctx.add_usage, mock=triage.MOCK)
+            sp.set(**{k: v for k, v in span.items() if k != "kind"})
         trace.add(**span, ms=int((time.monotonic() - t0) * 1000))
         ans, _ = _run(bedrock, ctx, facts, trace, system, messages)
         text, citations, notes = _check(ans, facts, kb)
@@ -244,6 +251,7 @@ def reply(question, history, bedrock, kb, storage=None, submission=None, *, conv
         text, citations, notes, status = "Unexpected server error while answering. Try again.", [], [], "failed"
     if status == "failed":
         trace.add(kind="error", text=text)
+        obs.annotate(chat_error=text)
     latency = int((time.monotonic() - trace.started) * 1000)
     log.info(json.dumps({"event": "chat_reply", "status": status, "latency_ms": latency,
                          "citations": len(citations), "notes": len(notes),
