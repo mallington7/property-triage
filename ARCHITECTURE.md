@@ -49,6 +49,61 @@ flowchart LR
     iam -. "credentials via IMDSv2 (hop limit 2)" .- ec2
 ```
 
+## Final project: ingestion, retrieval, memory and tracing
+
+```mermaid
+flowchart TB
+    subgraph ingest [Ingestion - background job, ingest.py]
+        up([Reviewer uploads PDF / DOCX / MD<br/>or a new version]) --> hash{Same file hash<br/>as current version?}
+        hash -- yes --> dup[200 duplicate<br/>nothing re-processed]
+        hash -- no --> ext[extract.py<br/>text + headings]
+        ext --> lab[labeler.py<br/>Haiku: category, tags,<br/>fixed taxonomy]
+        lab --> chunk[Chunk by heading<br/>content hash per chunk]
+        chunk --> emb{Chunk hash<br/>already embedded?}
+        emb -- yes --> reuse[Reuse vector]
+        emb -- no --> titan[Titan v2 embed]
+        reuse --> cur[Mark version current<br/>old version kept, not retrieved]
+        titan --> cur
+    end
+
+    subgraph ask [Chat request - chat.py]
+        q([Question]) --> ctx[context.py builder<br/>budget 12k: system + tools,<br/>memory, summary, recent turns, evidence]
+        mem[(Memories<br/>per user)] --> ctx
+        summ[(Conversation summary<br/>of older turns, Haiku)] --> ctx
+        ctx -- CountTokens --> ctx
+        ctx --> agent[Haiku agent loop<br/>search_knowledge_base,<br/>remember_preference, answer]
+        agent --> ret[kb.py cosine top 20<br/>+ category / tag filter]
+        ret --> rr{Bedrock Rerank<br/>us-west-2}
+        rr -- ok --> sel[threshold + max 2 per doc<br/>top 5]
+        rr -- error / timeout --> fb[cosine fallback<br/>flagged in trace]
+        fb --> sel
+        sel --> agent
+        agent --> chk[Citation checks:<br/>retrieved + verbatim quote]
+        chk --> a([Answer with sources,<br/>version numbers, notes])
+    end
+
+    cur --> ret
+    subgraph obs [observability.py]
+        tr[(traces + spans in SQLite<br/>request id, timings, tokens,<br/>cost, sources, errors, fallbacks)]
+        logs[[Redacted JSON logs<br/>CloudWatch]]
+    end
+    ingest -.-> tr
+    ask -.-> tr
+    tr -.-> logs
+    tr --> viewer[/traces viewer<br/>owner or reviewer only/]
+```
+
+- **Users and isolation:** every conversation, memory item and submission has an owner. The API
+  returns 404 for other people's items; reviewers (`APP_ADMINS`) also see submissions and
+  triage/ingestion traces, but never another user's conversations or memory.
+- **Rerank models:** Cohere Rerank 3.5 is tried first and Amazon Rerank 1.0 second. In the course
+  account Cohere returns 403 (it needs an AWS Marketplace subscription the account does not allow),
+  so after the first refusal it is skipped for 15 minutes and Amazon Rerank does the work.
+- **Context budget:** system prompt and tools about 2.2k tokens, memory up to 30 items, the
+  summary, the most recent turns (2.5k), and 3k reserved for retrieved evidence and 2k for the
+  answer. When older turns pass 6k they are summarised by Haiku; the summary is labelled as
+  "re-check against the sources" so it never outranks a current document.
+
 ## Request flow
 
 1. The reviewer opens the app. The security group only lets in their IP, and every page except

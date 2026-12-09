@@ -110,6 +110,29 @@ console. Skip any optional step your account doesn't allow; the app still works.
 | **Fixed total** | **~$18 / month** (~$0.60 / day) |
 | Bedrock per triage (Haiku 4.5, measured) | ~$0.02 |
 
+**Per-request costs added by the final project** (list prices; measured token counts from the traces):
+
+| Item | Price | Per unit |
+| --- | --- | --- |
+| Chat answer (Haiku 4.5, $1 / $5 per M tokens in/out, prompt cache on) | ~5-9k input, ~300 output tokens | ~$0.006-0.012 per answer |
+| Rerank, Amazon Rerank 1.0 (us-west-2) | $1.00 per 1,000 queries (up to 100 documents each) | **$0.001 per search** |
+| Rerank, Cohere Rerank 3.5 (if your account can subscribe) | $2.00 per 1,000 queries | $0.002 per search |
+| CountTokens (context builder) | free | - |
+| Summary of older turns (Haiku) | ~1-3k tokens | ~$0.002, only when a conversation passes 6k tokens of history |
+| Document labelling (Haiku) | ~2k tokens | ~$0.002 per new version |
+| Titan v2 embeddings | $0.02 per M tokens | < $0.0001 per document (unchanged chunks are reused) |
+
+An answer usually makes one or two searches, so reranking adds about $0.001-0.002 to a
+~$0.01 answer. The live trace viewer shows the estimated cost of each request.
+
+**Extra IAM for reranking and token counting:** add a third inline policy to the role from
+[`infra/vm-role-policy-rerank.json`](infra/vm-role-policy-rerank.json) (`bedrock:Rerank`,
+`bedrock:InvokeModel` on the two rerank models in us-west-2, `bedrock:CountTokens` on Claude). In the
+course account it is `triage-rerank-counttokens-markallington` on `triage-ec2-role-markallington`.
+Cohere Rerank also needs an AWS Marketplace subscription (`aws-marketplace:Subscribe`); without
+it the app uses Amazon Rerank, and if neither works it falls back to cosine ranking and says so
+in the trace.
+
 You can stop the instance between sessions (EC2 -> *Instance state* -> *Stop*) to pay only for
 storage and the IP, about $0.15 a day. The public IP changes on restart; the data is kept.
 

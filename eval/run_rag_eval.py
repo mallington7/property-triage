@@ -6,7 +6,7 @@
     python eval/run_rag_eval.py --report             # rebuild the report from the latest runs
 
 Configs (each runs in its own process with a fresh database seeded from knowledge/seed):
-    baseline   cosine top-k only (RERANK_ENABLED=off), no user memory in the context, no summaries
+    baseline   cosine top 4 only (RERANK_ENABLED=off), no user memory in the context, no summaries
     improved   cosine top 20 -> Bedrock Rerank -> threshold + 2 per document, memory, context builder
 
 Every case goes through the real app (Flask test client: login, uploads, chat, memory, traces),
@@ -196,10 +196,8 @@ class Runner:
 
     def retrieve_ids(self, query, categories=None, tags=None):
         import rerank
-        if os.environ.get("RERANK_ENABLED") == "off":
-            selected, info = rerank.retrieve(self.kb, query, top_k=5, categories=categories, tags=tags, use_rerank=False)
-        else:
-            selected, info = rerank.retrieve(self.kb, query, top_k=5, categories=categories, tags=tags)
+        # exactly what the search tool gives the agent: top 4 cosine (baseline) or 20 -> rerank -> 5 (improved)
+        selected, info = rerank.retrieve(self.kb, query, top_k=rerank.default_top_k(), categories=categories, tags=tags)
         return [s["id"] for s in selected], info
 
     def judge(self, question, reference, answer):

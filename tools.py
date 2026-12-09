@@ -227,11 +227,11 @@ def estimate_repair_cost(ctx: ToolContext, category: str, severity: str):
 # --------------------------------------------------------------------------
 # search_knowledge_base (RAG)
 # --------------------------------------------------------------------------
-def search_knowledge_base(ctx: ToolContext, query: str, top_k: int = 4, categories=None, tags=None):
+def search_knowledge_base(ctx: ToolContext, query: str, top_k=None, categories=None, tags=None):
     query = (query or "").strip()
     if len(query) < 3:
         raise ToolError("query is too short.")
-    top_k = max(1, min(int(top_k), 6))
+    top_k = max(1, min(int(top_k or rerank.default_top_k()), 6))
     if ctx.kb is None:
         raise ToolError("The knowledge base is not available.")
     categories = [c for c in (categories or []) if c in CATEGORIES] or None
@@ -349,7 +349,7 @@ TOOL_SPECS = [
                        "labelled with a category or tag; use them only when the topic clearly belongs there.",
         "inputSchema": {"json": {"type": "object", "properties": {
             "query": {"type": "string", "description": "What you need guidance on, e.g. 'black mould on bedroom wall'."},
-            "top_k": {"type": "integer", "minimum": 1, "maximum": 6, "description": "Max passages (default 4)."},
+            "top_k": {"type": "integer", "minimum": 1, "maximum": 6, "description": "Max passages (default 5 with reranking, 4 without)."},
             "categories": {"type": "array", "items": {"type": "string", "enum": list(CATEGORIES)},
                            "description": "Only documents in any of these categories."},
             "tags": {"type": "array", "items": {"type": "string", "enum": list(TAGS)},

@@ -61,6 +61,11 @@ def enabled():
     return os.environ.get("RERANK_ENABLED", "on").lower() not in ("0", "off", "false", "no")
 
 
+def default_top_k():
+    """Passages the agent gets per search: 5 after reranking (20 -> 5), 4 for plain cosine (SEARCH_TOP_K overrides)."""
+    return int(os.environ.get("SEARCH_TOP_K") or (5 if enabled() else 4))
+
+
 def passage_text(chunk):
     """What the reranker reads: the same title/heading context the embedding saw, plus the text."""
     return f"{chunk['title']} - {chunk['heading']}\n{chunk['text']}"

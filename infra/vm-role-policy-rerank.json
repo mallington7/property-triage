@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RerankApi",
+      "Effect": "Allow",
+      "Action": ["bedrock:Rerank"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RerankModelsUsWest2",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel"],
+      "Resource": [
+        "arn:aws:bedrock:us-west-2::foundation-model/amazon.rerank-v1:0",
+        "arn:aws:bedrock:us-west-2::foundation-model/cohere.rerank-v3-5:0"
+      ]
+    },
+    {
+      "Sid": "CountTokensClaude",
+      "Effect": "Allow",
+      "Action": ["bedrock:CountTokens"],
+      "Resource": ["arn:aws:bedrock:*::foundation-model/anthropic.claude-*"]
+    }
+  ]
+}
