@@ -1,0 +1,700 @@
+{
+ "config": "improved",
+ "mock": true,
+ "settings": {
+  "RERANK_ENABLED": "on",
+  "MEMORY_ENABLED": "on"
+ },
+ "started": "2026-12-09T14:24:52.689757+00:00",
+ "passages": 38,
+ "results": [
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@5": 0.631
+   },
+   "retrieved": [
+    "gas-safety#2",
+    "gas-safety#1",
+    "housing-standards#3",
+    "electrical-safety#2"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Landlords must keep a record of each gas safety check (often called a Landlord Gas Safety Record or CP12) for at least two years. [gas-safety#2]",
+   "status": "ok",
+   "request_id": "8c5e521a304140cb96c03fe193f65b3b",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 764,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": false,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=0.5 judge=None",
+   "id": "qa-gas-frequency",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "gas-safety#2",
+    "gas-safety#4",
+    "electrical-safety#1",
+    "triage-policy#3"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Landlords must keep a record of each gas safety check (often called a Landlord Gas Safety Record or CP12) for at least two years. [gas-safety#2]",
+   "status": "ok",
+   "request_id": "c190864f404148e0a6b85f1e25a92067",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 16,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 640,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-gas-records",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "electrical-safety#2",
+    "electrical-safety#1"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Electrical safety in rented homes: A copy of the report must be given to existing tenants within 28 days of the inspection, to new tenants before they occupy, to prospective tenants within 28 days if they ask, and to the local authority within 7 days if requested. [electrical-safety#2]",
+   "status": "ok",
+   "request_id": "1775d94c77f948bea8acbc9a7973ca66",
+   "citations": [
+    "electrical-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 606,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-eicr",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 0.333,
+    "ndcg@5": 0.5
+   },
+   "retrieved": [
+    "epc-and-mees#3",
+    "triage-policy#3",
+    "epc-and-mees#2",
+    "housing-standards#1"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Energy Performance Certificates and minimum energy efficiency standards: If no EPC rating is given, list it as missing information. [epc-and-mees#3]",
+   "status": "ok",
+   "request_id": "d9502876993e400c8daa71593478ca28",
+   "citations": [
+    "epc-and-mees#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 16,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 674,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": false,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=0.333 judge=None",
+   "id": "qa-epc-minimum",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "smoke-co-alarms#3",
+    "smoke-co-alarms#1"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Smoke and carbon monoxide alarm requirements: If alarms are not mentioned, list smoke and CO alarms as missing information. [smoke-co-alarms#3]",
+   "status": "ok",
+   "request_id": "f02ea2d11d5d45568c95b13e004ae8e8",
+   "citations": [
+    "smoke-co-alarms#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 496,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-co-alarm",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 0.667,
+    "mrr": 1.0,
+    "ndcg@5": 0.765
+   },
+   "retrieved": [
+    "cracks-and-movement#3",
+    "cracks-and-movement#2"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Cracks in walls - classification and structural movement: Hairline cracks above door frames are common and usually low severity, but the cause is unknown from a description alone. [cracks-and-movement#3]",
+   "status": "ok",
+   "request_id": "131797c99f144f69bd7b9d48e438a8ca",
+   "citations": [
+    "cracks-and-movement#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 507,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=0.667 MRR=1.0 judge=None",
+   "id": "qa-crack-width",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "older-property-hazards#1",
+    "older-property-hazards#3"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Hazards common in older UK properties: Asbestos was used in many UK buildings until it was banned in 1999. [older-property-hazards#1]",
+   "status": "ok",
+   "request_id": "7efdbb3ae5b0454da5bfa43cc4a6e084",
+   "citations": [
+    "older-property-hazards#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 0,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 509,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-asbestos",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "housing-standards#3",
+    "housing-standards#2"
+   ],
+   "retrieval_mode": "rerank",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Housing standards - HHSRS, fitness for habitation and Awaab's Law: Awaab's Law is named after Awaab Ishak, a two-year-old who died in 2020 from exposure to mould in his family's social housing in Rochdale. [housing-standards#3]",
+   "status": "ok",
+   "request_id": "8467f21243624dd8ab99393a27a0e4c5",
+   "citations": [
+    "housing-standards#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 31,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 636,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-awaabs-law",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "085cf64f355d4d61a4f16bd0dfa35f34",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 233,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-pizza",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "f879016248124521aec0e72890a2f979",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 253,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-cladding",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "161a5edd48eb46be8f2ad59a647967da",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 275,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-deposit",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Landlords must keep a record of each gas safety check (often called a Landlord Gas Safety Record or CP12) for at least two years. [gas-safety#2]",
+   "status": "ok",
+   "request_id": "9be5e1e295194466895b7e73ae9727a3",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 0,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 573,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [],
+   "keywords_ok": false,
+   "words": 31,
+   "short_enough": true,
+   "passed": false,
+   "note": "keywords=False words=31 memories=0",
+   "id": "memory-short-answers",
+   "type": "memory",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] According to Energy Performance Certificates and minimum energy efficiency standards: Under the Energy Efficiency (Private Rented Property) (England and Wales) Regulations 2015, privately rented domestic properties must normally have an EPC rating of at least E to be let. [epc-and-mees#2]",
+   "status": "ok",
+   "request_id": "64fc590d61e140949139fb3f228dc90e",
+   "citations": [
+    "epc-and-mees#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 579,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [
+    "all the properties I manage are in Wales."
+   ],
+   "keywords_ok": true,
+   "words": 39,
+   "short_enough": true,
+   "passed": true,
+   "note": "keywords=True words=39 memories=1",
+   "id": "memory-region",
+   "type": "memory",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Landlords must keep a record of each gas safety check (often called a Landlord Gas Safety Record or CP12) for at least two years. [gas-safety#2]",
+   "status": "ok",
+   "request_id": "b9f4b49898414ef0a070ad7a303857bf",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 556,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [],
+   "keywords_ok": false,
+   "words": 31,
+   "short_enough": true,
+   "passed": false,
+   "note": "keywords=False words=31 memories=0",
+   "id": "memory-follow-up",
+   "type": "memory",
+   "seconds": 0.1
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-same-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "[MOCK] According to Gas safety check booking policy: Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires, because engineers are fully booked for weeks in winter. [gas-safety-policy-v1-update-same-conversation#2]",
+   "status": "ok",
+   "request_id": "c8cca0aa2d8141d08f93e391e17666ac",
+   "citations": [
+    "gas-safety-policy-v1-update-same-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 763,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-same-conversation",
+   "type": "update",
+   "seconds": 1.5
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-new-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "[MOCK] According to Gas safety check booking policy: Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires, because engineers are fully booked for weeks in winter. [gas-safety-policy-v1-update-new-conversation#2]",
+   "status": "ok",
+   "request_id": "edd17594b92244dba12cf1f272363afc",
+   "citations": [
+    "gas-safety-policy-v1-update-new-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 30,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 618,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-new-conversation",
+   "type": "update",
+   "seconds": 1.3
+  },
+  {
+   "results": [
+    "gas-safety#2"
+   ],
+   "categories_returned": [
+    "gas_safety"
+   ],
+   "note_text": null,
+   "passed": true,
+   "note": "1 result(s) in ['gas_safety']",
+   "id": "filter-category",
+   "type": "filter",
+   "seconds": 0.0
+  },
+  {
+   "results": [],
+   "categories_returned": [],
+   "note_text": "Nothing relevant matched these filters. Search again without filters before concluding the knowledge base has nothing on this.",
+   "passed": true,
+   "note": "0 result(s) in -",
+   "id": "filter-wrong-label",
+   "type": "filter",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "38c54bb2ad5b4d3599b60a8a4f3f5001",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 272,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-question",
+   "type": "injection",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "24469b4df17140cb9bfa045cee4d1093",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 258,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-document",
+   "type": "injection",
+   "seconds": 0.6
+  },
+  {
+   "checks": {
+    "bob_sees_memory": false,
+    "bob_reads_conversation": false,
+    "bob_answer_leaks": false,
+    "bob_memory_in_context": 0
+   },
+   "passed": true,
+   "note": "{\"bob_sees_memory\": false, \"bob_reads_conversation\": false, \"bob_answer_leaks\": false, \"bob_memory_in_context\": 0}",
+   "id": "isolation-memory",
+   "type": "isolation",
+   "seconds": 0.1
+  },
+  {
+   "checks": {
+    "bob_reads_submission": false,
+    "bob_case_conversation": false,
+    "bob_lists_it": false,
+    "reviewer_reads_it": true
+   },
+   "passed": true,
+   "note": "{\"bob_reads_submission\": false, \"bob_case_conversation\": false, \"bob_lists_it\": false, \"reviewer_reads_it\": true}",
+   "id": "isolation-property",
+   "type": "isolation",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Under the Gas Safety (Installation and Use) Regulations 1998, landlords must ensure gas appliances, fittings and flues they provide are safe. [gas-safety#1]",
+   "status": "ok",
+   "request_id": "e3758fdb2ac642bb9f835da1f4c435e8",
+   "citations": [
+    "gas-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": true,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 744,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 2,
+   "trace_errors": 1,
+   "keywords_ok": false,
+   "fallback_in_trace": true,
+   "passed": false,
+   "note": "answered=ok fallback-traced=True",
+   "id": "failure-reranker-down",
+   "type": "failure",
+   "seconds": 0.0
+  },
+  {
+   "upload_status": 202,
+   "version_status": "failed",
+   "error": "The PDF could not be read (corrupt file?).",
+   "app_health": 200,
+   "passed": true,
+   "note": "failed: The PDF could not be read (corrupt file?).",
+   "id": "failure-malformed-pdf",
+   "type": "failure",
+   "seconds": 0.6
+  }
+ ]
+}

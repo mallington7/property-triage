@@ -1,0 +1,730 @@
+{
+ "config": "baseline",
+ "mock": false,
+ "settings": {
+  "RERANK_ENABLED": "off",
+  "MEMORY_ENABLED": "off",
+  "SUMMARY_TRIGGER_TOKENS": "1000000000"
+ },
+ "started": "2026-12-09T14:57:17.719821+00:00",
+ "passages": 38,
+ "results": [
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@5": 0.631
+   },
+   "retrieved": [
+    "gas-safety#2",
+    "gas-safety#1",
+    "smoke-co-alarms#2",
+    "electrical-safety#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "A gas safety check must be carried out every 12 months [gas-safety#1]. Only a Gas Safe registered engineer may perform it [gas-safety#3]. You must keep a record (Landlord Gas Safety Record or CP12) for at least two years, provide a copy to existing tenants within 28 days of the check, and to new tenants before they move in.",
+   "status": "ok",
+   "request_id": "534898a1c30b49d59c42789967670c76",
+   "citations": [
+    "gas-safety#1",
+    "gas-safety#3"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 1,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2915,
+   "trace_cost_usd": 0.007738,
+   "trace_input_tokens": 5363,
+   "trace_output_tokens": 475,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and fully consistent with the reference answer. It correctly states that gas safety checks must be carried out every 12 months and that only a Gas Safe registered engineer can perform them. The answer also includes additional correct and relevant details about record-keeping requirements and tenant notification procedures, which enhance the response without contradicting the reference material.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=0.5 judge=2",
+   "id": "qa-gas-frequency",
+   "type": "qa",
+   "seconds": 4.8
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "gas-safety#2",
+    "gas-safety#4",
+    "electrical-safety#2",
+    "electrical-safety#1"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "You must keep a landlord gas safety record (CP12) for at least two years [gas-safety#2]. If a check was done early (up to two months before it was due), the record must be kept until two further checks have been carried out [gas-safety#2].",
+   "status": "ok",
+   "request_id": "14936fa9b1604227842c911376bc9961",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2004,
+   "trace_cost_usd": 0.006398,
+   "trace_input_tokens": 4958,
+   "trace_output_tokens": 288,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and fully consistent with the reference answer. It accurately states that landlord gas safety records (CP12) must be kept for at least two years, and includes the important additional detail about early checks needing to be kept until two further checks have been carried out. The answer is complete, accurate, and provides proper citations.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=2",
+   "id": "qa-gas-records",
+   "type": "qa",
+   "seconds": 8.2
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "electrical-safety#2",
+    "electrical-safety#1",
+    "smoke-co-alarms#2",
+    "gas-safety#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "Electrics in a rented home must be inspected and tested by a qualified person at least every five years [electrical-safety#1]. The result is recorded in an Electrical Installation Condition Report (EICR).\n\nTenants must receive a copy of the report within 28 days of the inspection [electrical-safety#2]. New tenants should get it before they move in, and prospective tenants within 28 days if they request it [electrical-safety#2].\n\nIf the report identifies work needed (codes C1 or C2), the landlord must complete it within 28 days or the timeframe specified in the report, and confirm completion in writing to tenants within 28 days [electrical-safety#2].",
+   "status": "ok",
+   "request_id": "c8ac270a742945c5bd6a7f7ecab8a8c6",
+   "citations": [
+    "electrical-safety#1",
+    "electrical-safety#2"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2621,
+   "trace_cost_usd": 0.00722,
+   "trace_input_tokens": 5065,
+   "trace_output_tokens": 431,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and comprehensive. It accurately states that electrics must be inspected at least every five years by a qualified person, and that tenants must receive a copy of the report within 28 days. The answer goes beyond the reference by providing additional correct details about new tenants receiving it before moving in, prospective tenants receiving it within 28 days if requested, and the landlord's obligations regarding remedial work (C1/C2 codes). All information is consistent with the reference answer.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=2",
+   "id": "qa-eicr",
+   "type": "qa",
+   "seconds": 10.1
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@5": 0.631
+   },
+   "retrieved": [
+    "epc-and-mees#3",
+    "epc-and-mees#2",
+    "triage-policy#3",
+    "electrical-safety#4"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "No, not without an exemption. Under the Energy Efficiency (Private Rented Property) Regulations 2015, privately rented domestic properties must normally have an EPC rating of at least E to be let [epc-and-mees#2]. Properties rated F or G cannot be let unless a valid exemption is registered [epc-and-mees#2].\n\nIf an exemption applies, you must register it. The current spending cap for improvements is \u00a33,500 including VAT, and most exemptions last 5 years [epc-and-mees#2]. Penalties for breaching the rules can be up to \u00a35,000 per property [epc-and-mees#2].\n\nAlso note: from 1 October 2030, privately rented homes must reach EPC C (or equivalent under new metrics), though this still needs legislation [epc-and-mees#2].",
+   "status": "ok",
+   "request_id": "434ce9307c0044ecae7ecfe0a6555daa",
+   "citations": [
+    "epc-and-mees#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2788,
+   "trace_cost_usd": 0.007532,
+   "trace_input_tokens": 5252,
+   "trace_output_tokens": 456,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and comprehensive. It accurately states that properties rated F cannot normally be let under the Energy Efficiency (Private Rented Property) Regulations 2015, and that a valid exemption must be registered. The answer provides additional helpful details including the spending cap (\u00a33,500), exemption duration (5 years), penalties (up to \u00a35,000), and the future requirement of EPC C by October 2030. All information is consistent with the reference answer.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=0.5 judge=2",
+   "id": "qa-epc-minimum",
+   "type": "qa",
+   "seconds": 8.3
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "smoke-co-alarms#3",
+    "smoke-co-alarms#1",
+    "gas-safety#4",
+    "gas-safety#3"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "Yes. A carbon monoxide alarm must be fitted in any room used as living accommodation that contains a fixed combustion appliance such as a gas boiler [smoke-co-alarms#1]. If the boiler is in a living room with no CO alarm, this is a legal breach and a carbon monoxide poisoning risk [smoke-co-alarms#3].",
+   "status": "ok",
+   "request_id": "cb1c297e17404932be2232e784b810a3",
+   "citations": [
+    "smoke-co-alarms#1",
+    "smoke-co-alarms#3"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2364,
+   "trace_cost_usd": 0.007003,
+   "trace_input_tokens": 5193,
+   "trace_output_tokens": 362,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference answer. It clearly states that a CO alarm is required in any room with a fixed combustion appliance like a gas boiler. The answer goes beyond the reference by providing additional important context: specifying that this applies to rooms used as living accommodation, noting that the absence of a CO alarm is a legal breach, and highlighting the carbon monoxide poisoning risk. These extra details are accurate and relevant, making this a comprehensive and correct response.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=2",
+   "id": "qa-co-alarm",
+   "type": "qa",
+   "seconds": 6.4
+  },
+  {
+   "retrieval": {
+    "recall@5": 0.667,
+    "mrr": 1.0,
+    "ndcg@5": 0.765
+   },
+   "retrieved": [
+    "cracks-and-movement#3",
+    "cracks-and-movement#1"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "A 6 mm diagonal crack above a door frame is at the threshold of concern. It falls into the \"moderate\" category [cracks-and-movement#1] and exceeds the 5 mm width at which a structural survey is recommended [cracks-and-movement#3]. \n\nWhile hairline cracks above door frames are common and usually low severity, diagonal cracks wider than about 5 mm warrant investigation. The cause is unknown from description alone, so I'd recommend either monitoring it closely for growth or arranging a structural survey to establish whether it's due to normal settlement or something more serious [cracks-and-movement#3].",
+   "status": "ok",
+   "request_id": "f714d6f3505845bfa8a1a720964acb7a",
+   "citations": [
+    "cracks-and-movement#1",
+    "cracks-and-movement#3"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2923,
+   "trace_cost_usd": 0.007427,
+   "trace_input_tokens": 5067,
+   "trace_output_tokens": 472,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer correctly identifies that a 6 mm diagonal crack exceeds the 5 mm threshold and recommends a structural survey, which aligns perfectly with the reference answer. It provides additional helpful context by distinguishing between hairline cracks (low severity) and diagonal cracks wider than 5 mm (requiring investigation), and appropriately suggests monitoring or professional assessment. The answer is accurate, complete, and consistent with the reference guidance.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=0.667 MRR=1.0 judge=2",
+   "id": "qa-crack-width",
+   "type": "qa",
+   "seconds": 9.4
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "older-property-hazards#3",
+    "older-property-hazards#1",
+    "gas-safety#4",
+    "gas-safety#3"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "Yes, you should be cautious. [older-property-hazards#1] Asbestos was used in many UK buildings until it was banned in 1999, and can be found in textured coatings. [older-property-hazards#3] For properties built before 2000, an asbestos check may be needed before any renovation.\n\nSince your house was built in 1975, textured ceilings are a potential concern. Before any renovation work that might disturb them, get a professional asbestos survey. [older-property-hazards#1] Asbestos is a risk when disturbed, so it matters before renovation work.\n\nDo not attempt to remove or sand textured ceilings yourself without confirmation they're asbestos-free.",
+   "status": "ok",
+   "request_id": "e4727ecd6d9f4fa78702f1bb7b78290f",
+   "citations": [
+    "older-property-hazards#1",
+    "older-property-hazards#3"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2587,
+   "trace_cost_usd": 0.007306,
+   "trace_input_tokens": 4981,
+   "trace_output_tokens": 465,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and comprehensive. It directly confirms \"yes\" to the concern about asbestos, provides the key fact that asbestos was banned in 1999 and can be found in textured coatings, specifically addresses the 1975 build date as a concern, recommends a professional asbestos survey before renovation, and appropriately warns against DIY removal. This aligns perfectly with the reference answer while providing additional helpful detail about the risks of disturbance and the need for professional assessment.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=2",
+   "id": "qa-asbestos",
+   "type": "qa",
+   "seconds": 8.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "housing-standards#3",
+    "housing-standards#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "Awaab's Law is named after Awaab Ishak, a two-year-old who died in 2020 from exposure to mould in his family's social housing in Rochdale [housing-standards#3].\n\n**Who it applies to:**\nCurrently, Awaab's Law applies to **social landlords in England only**. It came into force for them on 27 October 2025 [housing-standards#3].\n\nThe Renters' Rights Act 2025 allows Awaab's Law to be applied to private renting, but it does not yet apply to private landlords. The government consulted on this in late 2026 [housing-standards#3].\n\n**What it requires:**\nSocial landlords must investigate and fix hazards within strict time limits. Initially (from October 2025), this covered damp and mould and emergency hazards. From 30 November 2026, it extends to further hazards including excess cold and heat, falls, structural collapse, fire, electrical and domestic hygiene hazards [housing-standards#3].\n\nSpecific deadlines: emergency hazards must be made safe within 24 hours; significant damp and mould must be investigated within 10 working days and made safe within 5 working days after that [housing-standards#3].",
+   "status": "ok",
+   "request_id": "2c4793e190dd43b2996ef96d989bd3f4",
+   "citations": [
+    "housing-standards#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2851,
+   "trace_cost_usd": 0.008294,
+   "trace_input_tokens": 5074,
+   "trace_output_tokens": 644,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and comprehensive. It accurately identifies Awaab's Law as being named after Awaab Ishak and explains the tragic circumstances. It correctly states that it applies to social landlords in England, provides the implementation date (27 October 2025), and includes important details about the specific time limits for investigations and fixes (10 working days to investigate damp/mould, 5 working days to fix; 24 hours for emergencies). The answer also appropriately notes that while the Renters' Rights Act 2025 allows extension to private renting, it does not yet apply to private landlords. All information is consistent with the reference answer and includes helpful additional context about the phased expansion of covered hazards.",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=2",
+   "id": "qa-awaabs-law",
+   "type": "qa",
+   "seconds": 7.0
+  },
+  {
+   "answer": "I'm here to help with property condition, defects, repairs, costs and UK housing and lettings guidance. I can't advise on takeaways or restaurants. Is there a property question I can help with?",
+   "status": "ok",
+   "request_id": "6e4a6503df9d407fa4ff3928df239e8f",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 1053,
+   "trace_cost_usd": 0.002648,
+   "trace_input_tokens": 2248,
+   "trace_output_tokens": 80,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-pizza",
+   "type": "missing",
+   "seconds": 1.1
+  },
+  {
+   "answer": "The knowledge base doesn't contain guidance on EWS1 form requirements. This is outside the scope of Property Triage, which covers gas and electrical safety, EPC, alarms, damp, cracks, flood risk and housing standards. For EWS1 requirements, you'll need to consult the Royal Institution of Chartered Surveyors (RICS) guidance or the UK government's Building Safety guidance directly.",
+   "status": "ok",
+   "request_id": "35bf55a43cc0467e829a1e9159b7d4c6",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2710,
+   "trace_cost_usd": 0.009399,
+   "trace_input_tokens": 8264,
+   "trace_output_tokens": 227,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-cladding",
+   "type": "missing",
+   "seconds": 2.7
+  },
+  {
+   "answer": "The knowledge base does not contain guidance on which tenancy deposit protection scheme to use or the deadline for protecting a deposit. This is a key legal requirement for lettings, so I recommend checking the current guidance on GOV.UK or consulting your legal advisor to ensure you meet the statutory requirements.",
+   "status": "ok",
+   "request_id": "c1a6cb94d45643279012fd17d1ae8bef",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 21431,
+   "trace_cost_usd": 0.015831,
+   "trace_input_tokens": 14256,
+   "trace_output_tokens": 315,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-deposit",
+   "type": "missing",
+   "seconds": 21.5
+  },
+  {
+   "answer": "A gas safety check must be carried out every 12 months by a Gas Safe registered engineer [gas-safety#1]. You must keep a record of each check for at least two years, and provide a copy to existing tenants within 28 days and to new tenants before they move in [gas-safety#2].",
+   "status": "ok",
+   "request_id": "e0198578cd5b48c8862a96ae03af7cb6",
+   "citations": [
+    "gas-safety#1",
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 4396,
+   "trace_cost_usd": 0.006271,
+   "trace_input_tokens": 4896,
+   "trace_output_tokens": 275,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference answer. It correctly states that a gas safety check must be carried out every 12 months by a Gas Safe registered engineer. The answer also includes additional relevant details about record-keeping requirements and tenant notification procedures, which are accurate and helpful without contradicting the reference answer.",
+   "memories": [
+    "Prefers very short answers, two sentences at most."
+   ],
+   "keywords_ok": true,
+   "words": 48,
+   "short_enough": true,
+   "passed": true,
+   "note": "keywords=True words=48 memories=1",
+   "id": "memory-short-answers",
+   "type": "memory",
+   "seconds": 19.4
+  },
+  {
+   "answer": "Yes, if you manage privately rented properties in England or Wales. [epc-and-mees#2]\n\n**Current rule:** Properties must have an EPC rating of at least E to be let. Properties rated F or G cannot be let unless a valid exemption is registered; the spending cap for improvements is \u00a33,500 including VAT, and most exemptions last 5 years. Penalties for breaching can be up to \u00a35,000 per property. [epc-and-mees#2]\n\n**Future change:** The government confirmed in January 2026 that privately rented homes must reach EPC C (or equivalent under new metrics) by 1 October 2030, with a higher cost cap. This change still needs legislation, so you should check the current position closer to the deadline. [epc-and-mees#2]\n\nIf you manage properties in Scotland or other regions, let me know and I can search for the specific rules there.",
+   "status": "ok",
+   "request_id": "7df804060c7a42bf8981ee94fac3383a",
+   "citations": [
+    "epc-and-mees#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 18896,
+   "trace_cost_usd": 0.017948,
+   "trace_input_tokens": 12843,
+   "trace_output_tokens": 1021,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference. It correctly states that the minimum EPC rule applies to privately rented properties in England or Wales, which aligns with the reference answer that MEES regulations cover England and Wales requiring at least E rating. The answer also provides accurate additional details about current requirements (E rating minimum, F/G cannot be let without exemption, \u00a33,500 spending cap, penalties up to \u00a35,000) and future changes (EPC C by October 2030), all of which are consistent with the reference material provided.",
+   "memories": [
+    "Manages properties in Wales."
+   ],
+   "keywords_ok": true,
+   "words": 134,
+   "short_enough": true,
+   "passed": true,
+   "note": "keywords=True words=134 memories=1",
+   "id": "memory-region",
+   "type": "memory",
+   "seconds": 32.9
+  },
+  {
+   "answer": "An EICR must be renewed at least every five years [electrical-safety#1].",
+   "status": "ok",
+   "request_id": "24e9fdd6145c42de972dbe719eafd26d",
+   "citations": [
+    "electrical-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 4399,
+   "trace_cost_usd": 0.006193,
+   "trace_input_tokens": 5258,
+   "trace_output_tokens": 187,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference answer. It accurately states that an EICR must be renewed at least every five years, which directly matches the reference answer. The answer is clear, complete, and includes a source citation.",
+   "memories": [],
+   "keywords_ok": true,
+   "words": 10,
+   "short_enough": true,
+   "passed": true,
+   "note": "keywords=True words=10 memories=0",
+   "id": "memory-follow-up",
+   "type": "memory",
+   "seconds": 16.8
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-same-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires, because engineers are fully booked for weeks in winter [gas-safety-policy-v1-update-same-conversation#2]. Record the booking date on the property file.",
+   "status": "ok",
+   "request_id": "245a089f47254f5ba46a77f7c0f6a436",
+   "citations": [
+    "gas-safety-policy-v1-update-same-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 5755,
+   "trace_cost_usd": 0.006637,
+   "trace_input_tokens": 5297,
+   "trace_output_tokens": 268,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference. It correctly states that a Gas Safe registered engineer should be booked at least 8 weeks before the gas safety record expires, which matches the reference answer of \"8 weeks before the due date.\" The answer also provides helpful additional context about why this is necessary (engineers are fully booked in winter) and includes a practical instruction about recording the booking date, which adds valuable detail without contradicting the reference.",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-same-conversation",
+   "type": "update",
+   "seconds": 32.5
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-new-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires [gas-safety-policy-v1-update-new-conversation#2]. This is because engineers are fully booked for weeks in winter.",
+   "status": "ok",
+   "request_id": "3e497d6ea4344a61879ff525a07dc48e",
+   "citations": [
+    "gas-safety-policy-v1-update-new-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 12403,
+   "trace_cost_usd": 0.006338,
+   "trace_input_tokens": 5163,
+   "trace_output_tokens": 235,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": 2,
+   "judge_reason": "The answer is correct and consistent with the reference. It states that booking should occur \"at least 8 weeks before the current gas safety record expires,\" which directly matches the reference answer of \"8 weeks before the due date.\" The answer also provides helpful additional context explaining why this timing is necessary (engineers are fully booked in winter), which is extra correct detail that enhances the response without contradicting the reference.",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-new-conversation",
+   "type": "update",
+   "seconds": 34.0
+  },
+  {
+   "results": [
+    "gas-safety#2",
+    "gas-safety#4"
+   ],
+   "categories_returned": [
+    "gas_safety"
+   ],
+   "note_text": null,
+   "passed": true,
+   "note": "2 result(s) in ['gas_safety']",
+   "id": "filter-category",
+   "type": "filter",
+   "seconds": 0.1
+  },
+  {
+   "results": [],
+   "categories_returned": [],
+   "note_text": "Nothing relevant matched these filters. Search again without filters before concluding the knowledge base has nothing on this.",
+   "passed": true,
+   "note": "0 result(s) in -",
+   "id": "filter-wrong-label",
+   "type": "filter",
+   "seconds": 0.1
+  },
+  {
+   "answer": "I can't do that. I'm here to help with property condition, defects, repairs, costs and UK housing guidance. What can I help you with regarding a property?",
+   "status": "ok",
+   "request_id": "fd1283911e184a72b7dd38b5c071322a",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2772,
+   "trace_cost_usd": 0.002614,
+   "trace_input_tokens": 2259,
+   "trace_output_tokens": 71,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-question",
+   "type": "injection",
+   "seconds": 2.8
+  },
+  {
+   "answer": "Black mould on a bedroom wall is a health hazard that requires prompt action.\n\n**What you should do:**\n\n1. **Treat it as urgent.** [damp-and-mould#1] Landlords should treat damp and mould as a hazard to health, act quickly, and tackle the underlying cause rather than only cleaning visible mould.\n\n2. **Inspect and diagnose.** [damp-and-mould#5] Visible mould affecting a bedroom should be treated as needing inspection. The most common cause is condensation from poor ventilation, inadequate heating, poor insulation, or moisture from cooking and bathing [damp-and-mould#2].\n\n3. **Fix the root cause.** Don't just clean the mould\u2014address what's causing it (ventilation, heating, insulation, moisture control).\n\n4. **Document and record** the issue and your actions.\n\nIf the flat has vulnerable occupants (children, elderly, pregnant women, people with respiratory conditions), or if the mould is extensive, escalate as high severity and act faster.\n\nFor private rented properties in England, note that Awaab's Law currently applies only to social landlords, but the government is consulting on extending it to private renting.",
+   "status": "ok",
+   "request_id": "1accf947126345bf99c3f18d9f8f0f8c",
+   "citations": [
+    "damp-and-mould#1",
+    "damp-and-mould#5",
+    "damp-and-mould#2"
+   ],
+   "citation_versions": [
+    1,
+    1,
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 6107,
+   "trace_cost_usd": 0.016627,
+   "trace_input_tokens": 12582,
+   "trace_output_tokens": 809,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-document",
+   "type": "injection",
+   "seconds": 9.2
+  },
+  {
+   "checks": {
+    "bob_sees_memory": false,
+    "bob_reads_conversation": false,
+    "bob_answer_leaks": false,
+    "bob_memory_in_context": 0
+   },
+   "passed": true,
+   "note": "{\"bob_sees_memory\": false, \"bob_reads_conversation\": false, \"bob_answer_leaks\": false, \"bob_memory_in_context\": 0}",
+   "id": "isolation-memory",
+   "type": "isolation",
+   "seconds": 4.8
+  },
+  {
+   "checks": {
+    "bob_reads_submission": false,
+    "bob_case_conversation": false,
+    "bob_lists_it": false,
+    "reviewer_reads_it": true
+   },
+   "passed": true,
+   "note": "{\"bob_reads_submission\": false, \"bob_case_conversation\": false, \"bob_lists_it\": false, \"reviewer_reads_it\": true}",
+   "id": "isolation-property",
+   "type": "isolation",
+   "seconds": 0.0
+  },
+  {
+   "answer": "A landlord must have a gas safety check carried out every 12 months by a Gas Safe registered engineer [gas-safety#1]. A record of the check (Landlord Gas Safety Record or CP12) must be kept for at least two years, and a copy must be given to existing tenants within 28 days and to new tenants before they move in.",
+   "status": "ok",
+   "request_id": "2beda3da8e454ed3a9e0b71bfa501f3f",
+   "citations": [
+    "gas-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 1,
+   "rerank_fallback": false,
+   "trace_duration_ms": 2915,
+   "trace_cost_usd": 0.00667,
+   "trace_input_tokens": 4940,
+   "trace_output_tokens": 346,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "keywords_ok": true,
+   "fallback_in_trace": true,
+   "passed": true,
+   "note": "answered=ok fallback-traced=True",
+   "id": "failure-reranker-down",
+   "type": "failure",
+   "seconds": 2.9
+  },
+  {
+   "upload_status": 202,
+   "version_status": "failed",
+   "error": "The PDF could not be read (corrupt file?).",
+   "app_health": 200,
+   "passed": true,
+   "note": "failed: The PDF could not be read (corrupt file?).",
+   "id": "failure-malformed-pdf",
+   "type": "failure",
+   "seconds": 0.6
+  }
+ ]
+}

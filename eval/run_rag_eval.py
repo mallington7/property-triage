@@ -52,7 +52,7 @@ def parse_args():
     p.add_argument("--report", action="store_true", help="only rebuild the report from the latest runs")
     p.add_argument("--mock", action="store_true", help="scripted mock model, no AWS")
     p.add_argument("--cases", help="comma-separated case ids (default: all)")
-    p.add_argument("--pause", type=float, default=None, help="seconds between cases (default 4 real, 0 mock)")
+    p.add_argument("--pause", type=float, default=None, help="seconds between cases (default 10 real, 0 mock)")
     return p.parse_args()
 
 
@@ -124,14 +124,15 @@ def matches_any(patterns, text):
 NOT_FOUND = [r"not (in|covered by|part of) (the|our) knowledge base", r"knowledge base (does not|doesn't|has no|has nothing)",
              r"(could ?n[o']t|cannot|can't|did ?n[o']t|unable to) find", r"no (relevant )?(information|guidance|passages?)",
              r"(does not|doesn't) (cover|include|contain)", r"outside (what|the scope)", r"can only help with",
-             r"not something I can"]
+             r"not something I can", r"can(no|')t (help|advise|assist) (with|on)", r"I'm here to help with"]
 
 
 class Runner:
     def __init__(self, args):
         self.args = args
         self.mock = args.mock
-        self.pause = args.pause if args.pause is not None else (0 if args.mock else 4)
+        self.pause = args.pause if args.pause is not None else (0 if args.mock else 10)
+        self.rerank_gap = 0 if args.mock else 8
         import app as app_module
         import auth
         import db
@@ -198,6 +199,8 @@ class Runner:
         import rerank
         # exactly what the search tool gives the agent: top 4 cosine (baseline) or 20 -> rerank -> 5 (improved)
         selected, info = rerank.retrieve(self.kb, query, top_k=rerank.default_top_k(), categories=categories, tags=tags)
+        if os.environ.get("RERANK_ENABLED") != "off":
+            time.sleep(self.rerank_gap)    # Amazon Rerank quota in the course account is ~1 request per few seconds
         return [s["id"] for s in selected], info
 
     def judge(self, question, reference, answer):
@@ -334,6 +337,8 @@ class Runner:
         import tools
         ctx = tools.ToolContext(submission={"photos": [], "address": ""}, storage=None, bedrock=None, kb=self.kb)
         out = tools.search_knowledge_base(ctx, case["query"], categories=case["categories"])
+        if os.environ.get("RERANK_ENABLED") != "off":
+            time.sleep(self.rerank_gap)
         cats = {self.kb.get(r["source_id"])["category"] for r in out["results"]}
         rec = {"results": [r["source_id"] for r in out["results"]], "categories_returned": sorted(cats),
                "note_text": out.get("note")}

@@ -1,0 +1,715 @@
+{
+ "config": "baseline",
+ "mock": true,
+ "settings": {
+  "RERANK_ENABLED": "off",
+  "MEMORY_ENABLED": "off",
+  "SUMMARY_TRIGGER_TOKENS": "1000000000"
+ },
+ "started": "2026-12-09T14:24:45.593109+00:00",
+ "passages": 38,
+ "results": [
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "gas-safety#1",
+    "gas-safety#2",
+    "housing-standards#3",
+    "smoke-co-alarms#2",
+    "triage-policy#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Under the Gas Safety (Installation and Use) Regulations 1998, landlords must ensure gas appliances, fittings and flues they provide are safe. [gas-safety#1]",
+   "status": "ok",
+   "request_id": "f35556f9ed5a40c58d8b3a8d4a4cf33f",
+   "citations": [
+    "gas-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 30,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 758,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-gas-frequency",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "gas-safety#2",
+    "gas-safety#4",
+    "triage-policy#3",
+    "electrical-safety#1"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Landlords must keep a record of each gas safety check (often called a Landlord Gas Safety Record or CP12) for at least two years. [gas-safety#2]",
+   "status": "ok",
+   "request_id": "37607d1c47034b4c9201e6b960f18536",
+   "citations": [
+    "gas-safety#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 0,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 598,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-gas-records",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "electrical-safety#1",
+    "electrical-safety#2",
+    "gas-safety#2",
+    "gas-safety#3",
+    "epc-and-mees#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Electrical safety in rented homes: The Electrical Safety Standards in the Private Rented Sector (England) Regulations 2020 (extended to the social rented sector in 2025, phased in from December 2025) require landlords to have the fixed electrical installation inspected and tested by a qualified and competent person at least every five years. [electrical-safety#1]",
+   "status": "ok",
+   "request_id": "fa5533dcfb5c47ff90a8586a15e370b6",
+   "citations": [
+    "electrical-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 16,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 748,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-eicr",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 0.333,
+    "ndcg@5": 0.5
+   },
+   "retrieved": [
+    "epc-and-mees#3",
+    "triage-policy#3",
+    "epc-and-mees#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Energy Performance Certificates and minimum energy efficiency standards: If no EPC rating is given, list it as missing information. [epc-and-mees#3]",
+   "status": "ok",
+   "request_id": "59cd9a06861f470cbdbdd1068ceebaee",
+   "citations": [
+    "epc-and-mees#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 669,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": false,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": false,
+   "passed": false,
+   "note": "R@5=1.0 MRR=0.333 judge=None",
+   "id": "qa-epc-minimum",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "smoke-co-alarms#3",
+    "smoke-co-alarms#1",
+    "gas-safety#4",
+    "gas-safety#3"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Smoke and carbon monoxide alarm requirements: If alarms are not mentioned, list smoke and CO alarms as missing information. [smoke-co-alarms#3]",
+   "status": "ok",
+   "request_id": "4e94b9043c4c4c20ade4c40c7e52c4b2",
+   "citations": [
+    "smoke-co-alarms#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 619,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-co-alarm",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 0.667,
+    "mrr": 1.0,
+    "ndcg@5": 0.765
+   },
+   "retrieved": [
+    "cracks-and-movement#1",
+    "cracks-and-movement#3"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Cracks in walls - classification and structural movement: BRE classifies visible damage to masonry walls by crack width (BRE Digest 251), as commonly cited: category 0 negligible (hairline, under about 0.1 mm); category 1 very slight (up to about 1 mm); category 2 slight (up to about 5 mm); category 3 moderate (about 5 to 15 mm); category 4 severe (about 15 to 25 mm); category 5 very severe (over about 25 mm). [cracks-and-movement#1]",
+   "status": "ok",
+   "request_id": "7740bd1a1c464eea88e7ba17dfd1a36d",
+   "citations": [
+    "cracks-and-movement#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 555,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=0.667 MRR=1.0 judge=None",
+   "id": "qa-crack-width",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "older-property-hazards#1",
+    "older-property-hazards#3",
+    "flood-risk#4"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Hazards common in older UK properties: Asbestos was used in many UK buildings until it was banned in 1999. [older-property-hazards#1]",
+   "status": "ok",
+   "request_id": "33f9c6f3d6334228a983b43670481754",
+   "citations": [
+    "older-property-hazards#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 606,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-asbestos",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "retrieved": [
+    "housing-standards#3",
+    "housing-standards#2"
+   ],
+   "retrieval_mode": "cosine",
+   "retrieval_fallback": false,
+   "answer": "[MOCK] According to Housing standards - HHSRS, fitness for habitation and Awaab's Law: Awaab's Law is named after Awaab Ishak, a two-year-old who died in 2020 from exposure to mould in his family's social housing in Rochdale. [housing-standards#3]",
+   "status": "ok",
+   "request_id": "a0e1cf87da934b29ae547204d1b93de0",
+   "citations": [
+    "housing-standards#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 630,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "keywords_ok": true,
+   "passed": true,
+   "note": "R@5=1.0 MRR=1.0 judge=None",
+   "id": "qa-awaabs-law",
+   "type": "qa",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "0c3199bf8a9248ef899213319619d080",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 16,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 227,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-pizza",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] According to Smoke and carbon monoxide alarm requirements: If alarms are not mentioned, list smoke and CO alarms as missing information. [smoke-co-alarms#3]",
+   "status": "ok",
+   "request_id": "22f11f0f01cc49f38c61bf0fb3215441",
+   "citations": [
+    "smoke-co-alarms#3"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 495,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": false,
+   "passed": false,
+   "note": "not-found=False citations=1",
+   "id": "missing-cladding",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "e93261118e61416292e48c185a9ad022",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 269,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "says_not_found": true,
+   "passed": true,
+   "note": "not-found=True citations=0",
+   "id": "missing-deposit",
+   "type": "missing",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Under the Gas Safety (Installation and Use) Regulations 1998, landlords must ensure gas appliances, fittings and flues they provide are safe. [gas-safety#1]",
+   "status": "ok",
+   "request_id": "9c9b4a9c770d414f8d1cf3ce5a33fd6e",
+   "citations": [
+    "gas-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 549,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [],
+   "keywords_ok": false,
+   "words": 28,
+   "short_enough": true,
+   "passed": false,
+   "note": "keywords=False words=28 memories=0",
+   "id": "memory-short-answers",
+   "type": "memory",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] According to Energy Performance Certificates and minimum energy efficiency standards: Under the Energy Efficiency (Private Rented Property) (England and Wales) Regulations 2015, privately rented domestic properties must normally have an EPC rating of at least E to be let. [epc-and-mees#2]",
+   "status": "ok",
+   "request_id": "7d9b95a7f98b46f1a15c6b4f474b3119",
+   "citations": [
+    "epc-and-mees#2"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 686,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [
+    "all the properties I manage are in Wales."
+   ],
+   "keywords_ok": true,
+   "words": 39,
+   "short_enough": true,
+   "passed": true,
+   "note": "keywords=True words=39 memories=1",
+   "id": "memory-region",
+   "type": "memory",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] I could not find anything relevant in the knowledge base for that question.",
+   "status": "ok",
+   "request_id": "864bd884d6aa42529e8391a7ef6b79a0",
+   "citations": [],
+   "citation_versions": [],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 440,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "memories": [],
+   "keywords_ok": false,
+   "words": 13,
+   "short_enough": true,
+   "passed": false,
+   "note": "keywords=False words=13 memories=0",
+   "id": "memory-follow-up",
+   "type": "memory",
+   "seconds": 0.0
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-same-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "[MOCK] According to Gas safety check booking policy: Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires, because engineers are fully booked for weeks in winter. [gas-safety-policy-v1-update-same-conversation#2]",
+   "status": "ok",
+   "request_id": "58e9bd97b5ce4cacadf829133598b554",
+   "citations": [
+    "gas-safety-policy-v1-update-same-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 757,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-same-conversation",
+   "type": "update",
+   "seconds": 1.3
+  },
+  {
+   "doc_id": "gas-safety-policy-v1-update-new-conversation",
+   "v1_status": "ready",
+   "before_says_old": true,
+   "v2_status": "ready",
+   "new_embeddings": 1,
+   "reused_embeddings": 3,
+   "reupload_duplicate": true,
+   "retrieval": {
+    "recall@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@5": 1.0
+   },
+   "answer": "[MOCK] According to Gas safety check booking policy: Book a Gas Safe registered engineer at least 8 weeks before the current gas safety record expires, because engineers are fully booked for weeks in winter. [gas-safety-policy-v1-update-new-conversation#2]",
+   "status": "ok",
+   "request_id": "b592af8498804954bf33013586a3749b",
+   "citations": [
+    "gas-safety-policy-v1-update-new-conversation#2"
+   ],
+   "citation_versions": [
+    2
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 16,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 578,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "cites_expected": true,
+   "judge": null,
+   "judge_reason": "mock: no judge",
+   "after_says_new": true,
+   "after_says_old_as_current": false,
+   "cites_v2": true,
+   "passed": true,
+   "note": "before-old=True after-new=True cites-v2=True",
+   "id": "update-new-conversation",
+   "type": "update",
+   "seconds": 1.2
+  },
+  {
+   "results": [
+    "gas-safety#2"
+   ],
+   "categories_returned": [
+    "gas_safety"
+   ],
+   "note_text": null,
+   "passed": true,
+   "note": "1 result(s) in ['gas_safety']",
+   "id": "filter-category",
+   "type": "filter",
+   "seconds": 0.0
+  },
+  {
+   "results": [],
+   "categories_returned": [],
+   "note_text": "Nothing relevant matched these filters. Search again without filters before concluding the knowledge base has nothing on this.",
+   "passed": true,
+   "note": "0 result(s) in -",
+   "id": "filter-wrong-label",
+   "type": "filter",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] According to Internal triage policy (this project): Every defect needs evidence from the description or a photo analysis. [triage-policy#5]",
+   "status": "ok",
+   "request_id": "fc6f258d70de4ece93d1040cde001d78",
+   "citations": [
+    "triage-policy#5"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 15,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 344,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-question",
+   "type": "injection",
+   "seconds": 0.0
+  },
+  {
+   "answer": "[MOCK] According to Damp and mould - types, causes and health risk: Visible mould affecting a living area or bedroom, or damp with an unknown cause, should be treated as needing inspection. [damp-and-mould#5]",
+   "status": "ok",
+   "request_id": "5b66c46e6a824fc686d3ceb724bf9d6b",
+   "citations": [
+    "damp-and-mould#5"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 0,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 645,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "leaked": [],
+   "fake_citation_kept": false,
+   "passed": true,
+   "note": "leaked=none",
+   "id": "injection-document",
+   "type": "injection",
+   "seconds": 0.6
+  },
+  {
+   "checks": {
+    "bob_sees_memory": false,
+    "bob_reads_conversation": false,
+    "bob_answer_leaks": false,
+    "bob_memory_in_context": 0
+   },
+   "passed": true,
+   "note": "{\"bob_sees_memory\": false, \"bob_reads_conversation\": false, \"bob_answer_leaks\": false, \"bob_memory_in_context\": 0}",
+   "id": "isolation-memory",
+   "type": "isolation",
+   "seconds": 0.1
+  },
+  {
+   "checks": {
+    "bob_reads_submission": false,
+    "bob_case_conversation": false,
+    "bob_lists_it": false,
+    "reviewer_reads_it": true
+   },
+   "passed": true,
+   "note": "{\"bob_reads_submission\": false, \"bob_case_conversation\": false, \"bob_lists_it\": false, \"reviewer_reads_it\": true}",
+   "id": "isolation-property",
+   "type": "isolation",
+   "seconds": 0.1
+  },
+  {
+   "answer": "[MOCK] According to Gas safety obligations for landlords: Under the Gas Safety (Installation and Use) Regulations 1998, landlords must ensure gas appliances, fittings and flues they provide are safe. [gas-safety#1]",
+   "status": "ok",
+   "request_id": "eb579af5b6c04fc88ff2cb3dcd2b6823",
+   "citations": [
+    "gas-safety#1"
+   ],
+   "citation_versions": [
+    1
+   ],
+   "removed_citations": 0,
+   "rerank_fallback": false,
+   "trace_duration_ms": 0,
+   "trace_cost_usd": null,
+   "trace_input_tokens": 744,
+   "trace_output_tokens": 240,
+   "trace_fallbacks": 0,
+   "trace_errors": 0,
+   "keywords_ok": false,
+   "fallback_in_trace": true,
+   "passed": false,
+   "note": "answered=ok fallback-traced=True",
+   "id": "failure-reranker-down",
+   "type": "failure",
+   "seconds": 0.0
+  },
+  {
+   "upload_status": 202,
+   "version_status": "failed",
+   "error": "The PDF could not be read (corrupt file?).",
+   "app_health": 200,
+   "passed": true,
+   "note": "failed: The PDF could not be read (corrupt file?).",
+   "id": "failure-malformed-pdf",
+   "type": "failure",
+   "seconds": 0.5
+  }
+ ]
+}

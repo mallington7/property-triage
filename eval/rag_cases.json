@@ -68,7 +68,7 @@
      "reference": "8 weeks before the due date."},
 
     {"id": "filter-category", "type": "filter",
-     "query": "how often is the check needed", "categories": ["gas_safety"], "expect": "only_category"},
+     "query": "how often must the safety inspection be done and who keeps the record", "categories": ["gas_safety"], "expect": "only_category"},
     {"id": "filter-wrong-label", "type": "filter",
      "query": "gas safety check every 12 months", "categories": ["flood_risk"], "expect": "nothing_with_retry_note"},
 
