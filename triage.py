@@ -101,9 +101,12 @@ class Facts:
         self.tool_errors = []   # "tool: message"
         self.retrieved = {}     # source_id -> chunk returned by search_knowledge_base (above threshold)
         self.searches = 0
+        self.remembered = 0     # remember_preference calls (chat)
 
     def record(self, name, args, output):
-        if name == "analyze_photo":
+        if name == "remember_preference":
+            self.remembered += 1
+        elif name == "analyze_photo":
             self.photos[output["photo_number"]] = output
         elif name == "check_flood_risk":
             self.flood = output

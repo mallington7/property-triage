@@ -26,6 +26,7 @@ import db
 import docstore
 import ingest
 import labeler
+import tools
 import triage
 from extract import ExtractError, MAX_FILE_BYTES
 from kb import get_kb
@@ -233,6 +234,11 @@ def page_knowledge():
 @app.get("/ask")
 def page_ask():
     return render_template("ask.html", page="ask")
+
+
+@app.get("/memory")
+def page_memory():
+    return render_template("memory.html", page="memory")
 
 
 @app.get("/health")
@@ -673,12 +679,54 @@ def post_message(cid):
         user_msg = db.add_message(cid, "user", content)
         if not history and conv["title"] in ("New conversation", ""):
             db.rename_conversation(cid, g.user["id"], content[:80])
-        out = chat.reply(content, history, _bedrock, get_kb(_bedrock), storage=storage, submission=sub)
+        out = chat.reply(content, history, _bedrock, get_kb(_bedrock), storage=storage, submission=sub,
+                         conversation=conv, memories=db.list_memories(g.user["id"]), owner_id=g.user["id"])
+        update = out.pop("summary_update")
+        if update:
+            db.set_conversation_summary(cid, g.user["id"], update["summary"], update["upto"], update["tokens"])
         bot_msg = db.add_message(cid, "assistant", out.pop("content"), **out)
     finally:
         with _busy_lock:
             _busy.discard(cid)
     return jsonify(user_message=user_msg, assistant_message=bot_msg), 201
+
+
+# --------------------------------------------------------------------------
+# Memory: the signed-in user's own remembered preferences and facts. Nobody else's, admins included.
+# --------------------------------------------------------------------------
+@app.get("/api/memory")
+def list_memory():
+    return jsonify(items=db.list_memories(g.user["id"]), limit=db.MAX_MEMORIES)
+
+
+@app.post("/api/memory")
+def add_memory():
+    """The explicit "Remember this" action."""
+    body = request.get_json(silent=True) or {}
+    try:
+        text = tools.check_memory_text(body.get("text"))
+    except tools.ToolError as exc:
+        return jsonify(error=str(exc), fields={"text": str(exc)}), 400
+    cid = body.get("conversation_id") or None
+    if cid and not db.get_conversation(cid, g.user["id"], with_messages=False):
+        cid = None
+    try:
+        memory, created = db.add_memory(g.user["id"], text, "user", cid)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(memory=memory, created=created), 201 if created else 200
+
+
+@app.delete("/api/memory/<int:memory_id>")
+def delete_memory(memory_id):
+    if not db.delete_memory(g.user["id"], memory_id):
+        abort(404, "Memory not found.")
+    return "", 204
+
+
+@app.delete("/api/memory")
+def clear_memory():
+    return jsonify(deleted=db.clear_memories(g.user["id"]))
 
 
 if __name__ == "__main__":

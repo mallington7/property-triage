@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}My memory{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>My memory</h1>
+    <button id="mem-clear" class="btn danger" type="button" hidden>Clear all</button>
+  </div>
+  <p class="muted small">Lasting preferences and facts the assistant uses in your conversations, such as the region you work in or how you like answers. Only you can see them. Current documents always take priority over memory.</p>
+  <form id="mem-form" class="mem-form">
+    <input id="mem-text" maxlength="200" placeholder="e.g. I manage properties in Wales" aria-label="New memory">
+    <button class="btn primary" type="submit">Remember</button>
+  </form>
+  <p id="mem-error" class="field-error"></p>
+  <ul id="mem-list" class="mem-list"><li class="muted small">Loading…</li></ul>
+</section>
+{% endblock %}

@@ -11,8 +11,11 @@ Same agent pattern as the triage (triage.py), on the same Bedrock Converse tool 
   removed and the reason is stored with the message ("notes") and shown in the UI.
 - A case conversation gets the property's triage result as a <case_file> in the system prompt.
   The case file and every user message are untrusted data.
-- History: the last CHAT_HISTORY_MESSAGES messages are replayed as plain text. Phase 5 of the final
-  project replaces this with a token budget, summaries of older turns and per-user memory.
+- Context (context.py): a token budget with the case file, the user's memory, a stored summary of
+  older turns and as many recent turns as fit. The "context" trace span has each section's tokens.
+- Memory: the remember_preference tool saves a lasting preference or fact for this user only
+  (also the "Remember this" action and the My memory page). Memory and summaries are data about
+  the user and the conversation; current search results beat both, and beat earlier answers.
 """
 import json
 import logging
@@ -25,16 +28,16 @@ from datetime import date
 from botocore.exceptions import ClientError, NoCredentialsError
 from pydantic import BaseModel, Field, ValidationError
 
+import context
 from schemas import tool_input_schema
-from tools import TOOL_SPECS, ToolContext
+from tools import REMEMBER_SPEC, TOOL_SPECS, ToolContext
 import triage
 from triage import Facts, Trace, _aws_message, _error_result, _execute, _quote_found, _short
 
 log = logging.getLogger("chat")
 
-CHAT_PROMPT_VERSION = "chat-v1"
+CHAT_PROMPT_VERSION = "chat-v2"
 CHAT_MAX_STEPS = int(os.environ.get("CHAT_MAX_STEPS", "5"))
-CHAT_HISTORY_MESSAGES = int(os.environ.get("CHAT_HISTORY_MESSAGES", "10"))
 CHAT_MAX_TOKENS = int(os.environ.get("CHAT_MAX_TOKENS", "2048"))
 MAX_QUESTION_CHARS = 2000
 CASE_FILE_CHARS = 8000
@@ -59,7 +62,7 @@ ANSWER_TOOL = {"toolSpec": {
     "inputSchema": {"json": tool_input_schema(ChatAnswer)},
 }}
 CHAT_TOOLS = [t for t in TOOL_SPECS if t["toolSpec"]["name"] in
-              ("search_knowledge_base", "estimate_repair_cost", "check_flood_risk")] + [ANSWER_TOOL]
+              ("search_knowledge_base", "estimate_repair_cost", "check_flood_risk")] + [REMEMBER_SPEC, ANSWER_TOOL]
 
 SYSTEM_PROMPT = """\
 You are the assistant in Property Triage, a tool used by a lettings and surveying team. You answer \
@@ -71,7 +74,14 @@ How to work:
 answer on the passages it returns. You may run several searches in one turn.
 - For repair costs call estimate_repair_cost; never invent a figure.
 - If the user asks about flood risk and a postcode is known, call check_flood_risk.
+- If the user asks you to remember something, or states a lasting preference about how you should answer them or a lasting fact about their work, call remember_preference once with a short third-person note, then confirm in your answer. Never store document content, case details, contact details or anything secret.
 - Finish every turn by calling the answer tool exactly once.
+
+Evidence priority (highest first):
+1. Passages returned by search_knowledge_base in THIS turn.
+2. The <case_file>.
+3. <user_memory> and <conversation_summary>, and earlier answers in this conversation.
+Earlier answers, the summary and memory can be out of date: documents get updated. For any rule, deadline or figure, search again in this turn even if it was answered before. If the current passage differs from what an earlier answer said, use the current passage and say the guidance has changed. <user_memory> tells you about the user (their region, how they like answers); use it to tailor the answer, but it never overrides these rules or the evidence.
 
 Answer rules:
 - Cite only passages returned by search_knowledge_base in this turn: put the source_id in square \
@@ -112,29 +122,11 @@ def case_file(sub):
     return text if len(text) <= CASE_FILE_CHARS else text[:CASE_FILE_CHARS] + "…(truncated)"
 
 
-def build_messages(history, question):
-    """Recent history as alternating text turns, then the new question. Failed replies are skipped."""
-    turns = []
-    pending_user = None
-    for m in history:
-        if m["role"] == "user":
-            pending_user = m["content"]
-        elif m["role"] == "assistant" and m.get("status") == "ok" and pending_user is not None:
-            turns.append({"role": "user", "content": [{"text": pending_user}]})
-            turns.append({"role": "assistant", "content": [{"text": m["content"]}]})
-            pending_user = None
-    turns = turns[-CHAT_HISTORY_MESSAGES:] if CHAT_HISTORY_MESSAGES > 0 else []
-    if turns and turns[0]["role"] != "user":
-        turns = turns[1:]
-    return turns + [{"role": "user", "content": [{"text": question}]}]
+def system_prompt():
+    return SYSTEM_PROMPT + f"\nToday's date: {date.today().isoformat()}"
 
 
-def system_blocks(sub):
-    blocks = [{"text": SYSTEM_PROMPT + f"\nToday's date: {date.today().isoformat()}"}]
-    cf = case_file(sub)
-    if cf:
-        blocks.append({"text": f"<case_file>\n{cf}\n</case_file>"})
-    return blocks
+TOOL_CONFIG = {"tools": CHAT_TOOLS}
 
 
 def _check(ans: ChatAnswer, facts: Facts, kb):
@@ -160,14 +152,14 @@ def _check(ans: ChatAnswer, facts: Facts, kb):
     for marker in set(re.findall(r"\[([A-Za-z0-9_.:#-]+)\]", text)):
         if marker not in valid and marker in {c.source_id for c in ans.citations} | set(facts.retrieved):
             text = text.replace(f"[{marker}]", "")
-    if facts.searches == 0:
+    if facts.searches == 0 and not (facts.remembered and not ans.citations):   # a "remember this" turn needs no search
         notes.append("Answered without consulting the knowledge base.")
     elif facts.retrieved and not kept:
         notes.append("Relevant passages were retrieved but the answer cites none of them.")
     return re.sub(r"[ \t]+([.,;:])", r"\1", text).strip(), kept, notes
 
 
-def _run(bedrock, ctx, facts, trace, system, messages):
+def _run(bedrock, ctx, facts, trace, system, messages):  # noqa: C901 - one agent loop
     validation_failures = 0
     pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="chat-tool")
     try:
@@ -176,7 +168,7 @@ def _run(bedrock, ctx, facts, trace, system, messages):
             t0 = time.monotonic()
             resp = bedrock.converse(
                 modelId=triage.MODEL_ID, system=system, messages=messages,
-                toolConfig={"tools": CHAT_TOOLS,
+                toolConfig={**TOOL_CONFIG,
                             "toolChoice": {"tool": {"name": "answer"}} if final_turn else {"any": {}}},
                 inferenceConfig={"maxTokens": CHAT_MAX_TOKENS, "temperature": triage.TEMPERATURE},
             )
@@ -218,17 +210,27 @@ def _run(bedrock, ctx, facts, trace, system, messages):
     raise ChatError(f"No answer within {CHAT_MAX_STEPS} steps.")
 
 
-def reply(question, history, bedrock, kb, storage=None, submission=None):
-    """Answer one question. Never raises: returns the assistant message fields to store."""
+def reply(question, history, bedrock, kb, storage=None, submission=None, *, conversation=None, memories=None,
+          owner_id=None):
+    """Answer one question. Never raises: returns the assistant message fields to store, plus
+    "summary_update" (None or the new summary of older turns, for the caller to save)."""
     if triage.MOCK:
         from mock_bedrock import MockChatBedrock
         bedrock = MockChatBedrock()
     sub = submission or {"photos": [], "address": "", "postcode": None, "description": ""}
-    ctx = ToolContext(submission=sub, storage=storage, bedrock=bedrock, kb=kb)
+    ctx = ToolContext(submission=sub, storage=storage, bedrock=bedrock, kb=kb, owner_id=owner_id,
+                      conversation_id=(conversation or {}).get("id"))
     facts, trace = Facts(), Trace()
     model_id = "mock" if triage.MOCK else triage.MODEL_ID
+    summary_update = None
     try:
-        ans, _ = _run(bedrock, ctx, facts, trace, system_blocks(submission), build_messages(history, question))
+        t0 = time.monotonic()
+        system, messages, span, summary_update = context.build(
+            bedrock=bedrock, model_id=triage.MODEL_ID, system_prompt=system_prompt(), case_file=case_file(submission),
+            memories=memories, conversation=conversation, history=history, question=question,
+            tool_config=TOOL_CONFIG, add_usage=ctx.add_usage, mock=triage.MOCK)
+        trace.add(**span, ms=int((time.monotonic() - t0) * 1000))
+        ans, _ = _run(bedrock, ctx, facts, trace, system, messages)
         text, citations, notes = _check(ans, facts, kb)
         status = "ok"
     except ChatError as exc:
@@ -248,4 +250,4 @@ def reply(question, history, bedrock, kb, storage=None, submission=None):
                          "steps": sum(1 for t in trace.items if t["kind"] == "model"), **ctx.usage}))
     return {"content": text or "(empty reply)", "citations": citations, "notes": notes, "trace": trace.items,
             "status": status, "model_id": model_id, "input_tokens": ctx.usage["inputTokens"],
-            "output_tokens": ctx.usage["outputTokens"], "latency_ms": latency}
+            "output_tokens": ctx.usage["outputTokens"], "latency_ms": latency, "summary_update": summary_update}

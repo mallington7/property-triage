@@ -182,9 +182,9 @@ def test_chat_model_failure_is_stored_and_shown(users):
     bot = ask(alice, cid, "hello [test:chat-error]").get_json()["assistant_message"]
     assert bot["status"] == "failed" and "busy" in bot["content"]
     # A failed reply is not replayed as history on the next question.
-    import chat
+    import context
     msgs = alice.get(f"/api/conversations/{cid}").get_json()["messages"]
-    assert chat.build_messages(msgs, "next") == [{"role": "user", "content": [{"text": "next"}]}]
+    assert context.turns_from(msgs) == []
 
 
 def test_case_conversation_gets_the_triage_as_case_file(users):
@@ -192,9 +192,13 @@ def test_case_conversation_gets_the_triage_as_case_file(users):
     alice = login("alice")
     sid = new_submission(alice)
     sub = db.get_submission(sid)
-    blocks = chat.system_blocks(sub)
-    assert len(blocks) == 2 and blocks[1]["text"].startswith("<case_file>") and "12 Acacia Ave" in blocks[1]["text"]
-    assert len(chat.system_blocks(None)) == 1
+    import context
+    def blocks(s):
+        return context.build(bedrock=None, model_id="m", system_prompt=chat.system_prompt(), case_file=chat.case_file(s),
+                             memories=[], conversation=None, history=[], question="q", tool_config=chat.TOOL_CONFIG,
+                             mock=True)[0]
+    assert len(blocks(sub)) == 2 and blocks(sub)[1]["text"].startswith("<case_file>") and "12 Acacia Ave" in blocks(sub)[1]["text"]
+    assert len(blocks(None)) == 1
     conv = alice.post("/api/conversations", json={"submission_id": sid}, headers=XHR).get_json()
     assert conv["title"] == "About 12 Acacia Ave"
 
@@ -208,10 +212,11 @@ def test_question_validation(users):
 
 
 def test_history_is_replayed_as_alternating_turns():
-    import chat
-    hist = [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1", "status": "ok"},
-            {"role": "user", "content": "q2"}, {"role": "assistant", "content": "err", "status": "failed"}]
-    msgs = chat.build_messages(hist, "q3")
+    import context
+    hist = [{"id": 1, "role": "user", "content": "q1"}, {"id": 2, "role": "assistant", "content": "a1", "status": "ok"},
+            {"id": 3, "role": "user", "content": "q2"}, {"id": 4, "role": "assistant", "content": "err", "status": "failed"}]
+    msgs = context.build(bedrock=None, model_id="m", system_prompt="s", case_file=None, memories=[], conversation=None,
+                         history=hist, question="q3", tool_config={}, mock=True)[1]
     assert [(m["role"], m["content"][0]["text"]) for m in msgs] == [("user", "q1"), ("assistant", "a1"), ("user", "q3")]
 
 

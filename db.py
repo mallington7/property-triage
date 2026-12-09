@@ -116,6 +116,17 @@ def init_db():
                 created_at      TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, id);
+            -- Per-user memory (chat.py, final project phase 5): lasting preferences and facts the user
+            -- asked the assistant to remember. Private to the user, admins included.
+            CREATE TABLE IF NOT EXISTS memories (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                text            TEXT NOT NULL,
+                source          TEXT NOT NULL,                  -- 'assistant' (remember_preference) | 'user'
+                conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+                created_at      TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_mem_owner ON memories(owner_id, id);
 
             -- Knowledge base (docstore.py / ingest.py). A document has versions; exactly one ready
             -- version is current. Retrieval uses the current version of documents that are not archived.
@@ -187,6 +198,10 @@ def init_db():
         for col in ("cache_read_tokens", "cache_write_tokens"):  # migration: prompt caching
             if col not in cols:
                 conn.execute(f"ALTER TABLE submissions ADD COLUMN {col} INTEGER")
+        conv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)")}
+        for col, kind in (("summary", "TEXT"), ("summary_upto", "INTEGER"), ("summary_tokens", "INTEGER")):
+            if col not in conv_cols:  # migration: summaries of older turns (phase 5)
+                conn.execute(f"ALTER TABLE conversations ADD COLUMN {col} {kind}")
         conn.execute(
             "UPDATE document_versions SET status = 'failed', error = ?, finished_at = ? "
             "WHERE status IN ('queued', 'extracting', 'labeling', 'chunking', 'embedding')",
@@ -442,6 +457,53 @@ def rename_conversation(cid, owner_id, title):
 def delete_conversation(cid, owner_id):
     with connect() as conn:
         return conn.execute("DELETE FROM conversations WHERE id = ? AND owner_id = ?", (cid, owner_id)).rowcount == 1
+
+
+def set_conversation_summary(cid, owner_id, summary, upto_message_id, tokens):
+    """Store the summary of every message up to and including upto_message_id."""
+    with connect() as conn:
+        return conn.execute(
+            "UPDATE conversations SET summary = ?, summary_upto = ?, summary_tokens = ? WHERE id = ? AND owner_id = ?",
+            (summary, upto_message_id, tokens, cid, owner_id)).rowcount == 1
+
+
+# --------------------------------------------------------------------------
+# Memory (per user)
+# --------------------------------------------------------------------------
+MAX_MEMORIES = 30
+
+
+def list_memories(owner_id):
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT id, text, source, conversation_id, created_at FROM memories WHERE owner_id = ? ORDER BY id",
+            (owner_id,))]
+
+
+def add_memory(owner_id, text, source, conversation_id=None):
+    """Returns (memory, created). An identical memory (ignoring case) is not stored twice."""
+    with connect() as conn:
+        row = conn.execute("SELECT id, text, source, conversation_id, created_at FROM memories "
+                           "WHERE owner_id = ? AND lower(text) = lower(?)", (owner_id, text)).fetchone()
+        if row:
+            return dict(row), False
+        if conn.execute("SELECT COUNT(*) FROM memories WHERE owner_id = ?", (owner_id,)).fetchone()[0] >= MAX_MEMORIES:
+            raise ValueError(f"Memory is full ({MAX_MEMORIES} items). Delete some on the My memory page first.")
+        cur = conn.execute("INSERT INTO memories (owner_id, text, source, conversation_id, created_at) "
+                           "VALUES (?, ?, ?, ?, ?)", (owner_id, text, source, conversation_id, now()))
+        row = conn.execute("SELECT id, text, source, conversation_id, created_at FROM memories WHERE id = ?",
+                           (cur.lastrowid,)).fetchone()
+    return dict(row), True
+
+
+def delete_memory(owner_id, memory_id):
+    with connect() as conn:
+        return conn.execute("DELETE FROM memories WHERE id = ? AND owner_id = ?", (memory_id, owner_id)).rowcount == 1
+
+
+def clear_memories(owner_id):
+    with connect() as conn:
+        return conn.execute("DELETE FROM memories WHERE owner_id = ?", (owner_id,)).rowcount
 
 
 def _message(row):

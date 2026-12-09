@@ -733,8 +733,34 @@ function chatPanel(root, { submissionId = null, conversationId = null, onChange 
       m.role === "assistant" ? h("div", { class: "msg-meta muted small" },
         [m.status === "failed" ? "Failed" : null, m.latency_ms != null && `${(m.latency_ms / 1000).toFixed(1)} s`,
           m.input_tokens != null && `${m.input_tokens} in / ${m.output_tokens} out tokens`,
-          m.trace ? `${m.trace.filter((t) => t.kind === "tool" && t.tool !== "answer").length} tool call(s)` : null]
-          .filter(Boolean).join(" · ")) : null);
+          m.trace ? `${m.trace.filter((t) => t.kind === "tool" && t.tool !== "answer").length} tool call(s)` : null,
+          contextNote(m.trace)]
+          .filter(Boolean).join(" · ")) : null,
+      m.role === "user" ? h("div", { class: "msg-meta small" },
+        h("button", { class: "linkish", type: "button", onclick: () => rememberThis(m) }, "Remember this")) : null);
+  }
+
+  function contextNote(trace) {
+    const c = (trace || []).find((t) => t.kind === "context");
+    if (!c) return null;
+    const bits = [`context ${c.input_tokens} tokens${c.method === "estimate" ? " (estimated)" : ""}`];
+    if (c.memory_items) bits.push(`${c.memory_items} memory item(s)`);
+    if (c.summarised_now) bits.push(`summarised ${c.summarised_turns} older turn(s)`);
+    else if (c.sections && c.sections.summary) bits.push("older turns summarised");
+    if (c.turns_dropped) bits.push(`${c.turns_dropped} turn(s) dropped`);
+    return bits.join(", ");
+  }
+
+  async function rememberThis(m) {
+    const text = window.prompt("Remember this for your future conversations (one preference or fact, up to 200 characters):",
+      m.content.slice(0, 200));
+    if (!text || !text.trim()) return;
+    try {
+      const res = await api("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, conversation_id: cid }) });
+      err.textContent = res.created ? "Saved to My memory." : "Already in My memory.";
+    } catch (e2) {
+      err.textContent = e2.message;
+    }
   }
 
   function show(messages) {
@@ -831,10 +857,43 @@ function initAsk() {
   open(current);
 }
 
+function initMemory() {
+  const list = $("#mem-list"), error = $("#mem-error"), clear = $("#mem-clear");
+  async function load() {
+    const { items, limit } = await api("/api/memory");
+    clear.hidden = !items.length;
+    list.replaceChildren(...(items.length ? items.map((m) => h("li", {},
+      h("span", {}, m.text), " ",
+      h("span", { class: "muted small" }, `${m.source === "user" ? "added by you" : "saved by the assistant"} · ${m.created_at.slice(0, 10)}`), " ",
+      h("button", { class: "linkish", type: "button", onclick: async () => {
+        await api(`/api/memory/${m.id}`, { method: "DELETE" }); load();
+      } }, "Delete")))
+      : [h("li", { class: "muted small" }, `Nothing remembered yet (up to ${limit} items). Say "remember that ..." in a conversation, or add one here.`)]));
+  }
+  $("#mem-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    error.textContent = "";
+    try {
+      await api("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("#mem-text").value }) });
+      $("#mem-text").value = "";
+      load();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+  });
+  clear.addEventListener("click", async () => {
+    if (!window.confirm("Delete everything in your memory? This cannot be undone.")) return;
+    await api("/api/memory", { method: "DELETE" });
+    load();
+  });
+  load().catch((e) => { error.textContent = e.message; });
+}
+
 const page = document.body.dataset.page;
 if (page === "submit") initSubmit();
 if (page === "result") initResult();
 if (page === "queue") initQueue();
 if (page === "knowledge") initKnowledge();
 if (page === "ask") initAsk();
+if (page === "memory") initMemory();
 if (page !== "queue" && page !== "login") refreshNavCount();

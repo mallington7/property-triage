@@ -238,10 +238,21 @@ class MockChatBedrock:
       [test:fake-citation]  cites a source_id that no search returned (citation removed + note)
       [test:bad-quote]      alters the quote (citation removed + note)
       [test:no-search]      answers without searching (note)
+    "Remember that ..." saves the rest with remember_preference. A call without tools is a request to
+    summarise older turns (context.py): the reply lists the first words of each user question.
     """
 
     def converse(self, **kw):
         messages = kw["messages"]
+        if "toolConfig" not in kw:      # summary of older turns
+            text = messages[-1]["content"][0]["text"]
+            if "[test:summary-error]" in text:
+                raise _throttle()
+            asked = [q.strip()[:60] for q in re.findall(r"<user>\n(.*?)\n</user>", text, re.S)]
+            prev = re.search(r"<previous_summary>\n(.*?)\n</previous_summary>", text, re.S)
+            body = (prev.group(1) + " " if prev else "") + "; ".join(f"asked: {q}" for q in asked)
+            return {"output": {"message": {"role": "assistant", "content": [{"text": f"[MOCK summary] {body}"}]}},
+                    "stopReason": "end_turn", "usage": {"inputTokens": len(text) // 4, "outputTokens": 40}}
         question = next(b["text"] for m in reversed(messages) if m["role"] == "user"
                         for b in m["content"] if "text" in b)
         tags = set(re.findall(r"\[test:([a-z-]+)\]", question.lower()))
@@ -249,6 +260,14 @@ class MockChatBedrock:
             raise _throttle()
         results = MockBedrock._results(self, messages)
         forced = kw["toolConfig"]["toolChoice"].get("tool", {}).get("name") == "answer"
+        remember = re.match(r"\s*remember(?: that)?\s+(.+)", question, re.I | re.S)
+        if remember:
+            saved = next((o for name, _, status, o in results if name == "remember_preference"), None)
+            if saved is None and not forced:
+                return _response([_use("remember_preference", {"text": remember.group(1).strip()[:200]})], messages)
+            ok = isinstance(saved, dict) and saved.get("saved") is not None
+            return _response([_use("answer", {"answer": "[MOCK] Noted, I will remember that." if ok else
+                                              f"[MOCK] I could not save that: {saved}", "citations": []})], messages)
         if not results and not forced and "no-search" not in tags:
             query = re.sub(r"\[test:[a-z-]+\]", "", question).strip()[:200] or "property"
             return _response([_use("search_knowledge_base", {"query": query, "top_k": 3})], messages)

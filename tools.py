@@ -13,6 +13,7 @@ reviewer, via the trace) can understand. Tools never see each other's state exce
 """
 import json
 import os
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -46,6 +47,8 @@ class ToolContext:
     storage: object
     bedrock: object
     kb: object = None
+    owner_id: int = None             # the signed-in user (chat only): scopes remember_preference
+    conversation_id: str = None
     usage: dict = field(default_factory=lambda: dict.fromkeys(
         ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens"), 0))
     analysed_photos: set = field(default_factory=set)
@@ -237,6 +240,55 @@ def search_knowledge_base(ctx: ToolContext, query: str, top_k: int = 4, categori
 
 
 # --------------------------------------------------------------------------
+# remember_preference (chat only): per-user memory
+# --------------------------------------------------------------------------
+_SECRETISH = re.compile(r"pass(word|code|phrase)|api[ _-]?key|secret|token|\b\d{12,19}\b|sort code|account number",
+                        re.IGNORECASE)
+_CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|(\+44|\b0)\d[\d ]{8,12}\d")
+
+
+def check_memory_text(text):
+    """Cleaned memory text, or ToolError. Shared by the tool and the "Remember this" API."""
+    text = re.sub(r"\s+", " ", (text or "")).strip()
+    if len(text) < 3:
+        raise ToolError("Nothing to remember.")
+    if len(text) > 200:
+        raise ToolError("Keep a memory under 200 characters: one preference or fact.")
+    if _SECRETISH.search(text):
+        raise ToolError("That looks like a password, key or account number. Those are never stored.")
+    if _CONTACT.search(text):
+        raise ToolError("Contact details (emails, phone numbers) are not stored in memory.")
+    return text
+
+
+def remember_preference(ctx: ToolContext, text: str):
+    import db
+    if ctx.owner_id is None:
+        raise ToolError("Memory is not available here.")
+    text = check_memory_text(text)
+    try:
+        memory, created = db.add_memory(ctx.owner_id, text, "assistant", ctx.conversation_id)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
+    return {"saved": created, "text": memory["text"],
+            "note": None if created else "Already remembered."}
+
+
+REMEMBER_SPEC = {"toolSpec": {
+    "name": "remember_preference",
+    "description": "Save one lasting preference or fact about the user, to use in later conversations. "
+                   "Only when the user asks you to remember something, or states a lasting preference about "
+                   "how to answer them or a lasting fact about their work (e.g. 'I manage properties in Wales', "
+                   "'keep answers short'). Never for document content, case details, one-off questions, "
+                   "contact details or anything secret.",
+    "inputSchema": {"json": {"type": "object", "properties": {
+        "text": {"type": "string", "maxLength": 200,
+                 "description": "The preference or fact, in the third person, e.g. 'Manages properties in Wales.'"},
+    }, "required": ["text"]}},
+}}
+
+
+# --------------------------------------------------------------------------
 # Registry (Bedrock toolSpecs + implementations)
 # --------------------------------------------------------------------------
 _CATEGORIES = [c.value for c in DefectCategory]
@@ -295,6 +347,7 @@ IMPLEMENTATIONS = {
     "check_flood_risk": check_flood_risk,
     "estimate_repair_cost": estimate_repair_cost,
     "search_knowledge_base": search_knowledge_base,
+    "remember_preference": remember_preference,
 }
 
 

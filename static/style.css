@@ -273,3 +273,11 @@ tr.selected { background: var(--surface-2); }
 .filelink { margin-right: 8px; }
 .btn.small { padding: 2px 8px; font-size: 12px; margin-top: 4px; }
 .mt { margin-top: 16px; }
+
+/* Memory (phase 5) */
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+.msg.user .msg-meta { text-align: right; opacity: .75; }
+.mem-form { display: flex; gap: 8px; margin: 12px 0 4px; }
+.mem-form input { flex: 1; }
+.mem-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.mem-list li { padding: 8px 0; border-top: 1px solid var(--border); }
