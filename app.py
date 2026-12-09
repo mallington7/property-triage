@@ -738,7 +738,7 @@ def post_message(cid):
         if g.tracer:
             g.tracer.kind, g.tracer.subject = "chat", cid
         out = chat.reply(content, history, _bedrock, get_kb(_bedrock), storage=storage, submission=sub,
-                         conversation=conv, memories=db.list_memories(g.user["id"]), owner_id=g.user["id"])
+                         conversation=conv, memories=db.list_memories(g.user["id"]) if chat.MEMORY_ENABLED else [], owner_id=g.user["id"])
         update = out.pop("summary_update")
         if update:
             db.set_conversation_summary(cid, g.user["id"], update["summary"], update["upto"], update["tokens"])

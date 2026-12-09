@@ -40,6 +40,8 @@ log = logging.getLogger("chat")
 CHAT_PROMPT_VERSION = "chat-v2"
 CHAT_MAX_STEPS = int(os.environ.get("CHAT_MAX_STEPS", "5"))
 CHAT_MAX_TOKENS = int(os.environ.get("CHAT_MAX_TOKENS", "2048"))
+# MEMORY_ENABLED=off leaves user memory out of the context (the evaluation baseline); the tool still saves.
+MEMORY_ENABLED = os.environ.get("MEMORY_ENABLED", "on").lower() not in ("0", "off", "false", "no")
 MAX_QUESTION_CHARS = 2000
 CASE_FILE_CHARS = 8000
 

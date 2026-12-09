@@ -8,3 +8,7 @@ data/
 dist/
 vm.env
 *.pem
+session_secret
+eval/results/uploads/
+eval/results/knowledge/
+eval/results/kb-seed/
